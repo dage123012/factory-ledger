@@ -42,6 +42,11 @@
           out.wage += amount;
         });
       }
+      if (r.type === 'work') {
+        var workAmount = workItemAmount(r);
+        out.expense += workAmount;
+        out.wage += workAmount;
+      }
     });
     out.gross = out.receivable - out.expense;
     out.cash = out.received - out.expense;
@@ -58,6 +63,9 @@
         r.workItems.forEach(function (item) {
           out.push({ worker: item.worker || '未填姓名', amount: workItemAmount(item), date: r.date, factoryId: r.factoryId, processName: item.processName || '', qty: Number(item.qty) || 0, rate: Number(item.rate) || 0, manual: false });
         });
+      }
+      if (r.type === 'work') {
+        out.push({ worker: r.worker || '未填姓名', amount: workItemAmount(r), date: r.date, factoryId: r.factoryId, processName: r.processName || '', qty: Number(r.qty) || 0, rate: Number(r.rate) || 0, manual: false });
       }
     });
     return out;
