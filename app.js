@@ -91,7 +91,7 @@
       materials: Array.isArray(raw.materials) ? raw.materials.filter(function (m) { return m && m.id && m.name; }) : [],
       products: raw.products.filter(function (p) { return p && p.id && p.name; }).map(function (p) { return { id: p.id, name: p.name, unit: p.unit || '件', price: Number(p.price) || 0 }; }),
       processes: (Array.isArray(raw.processes) ? raw.processes : []).filter(function (p) { return p && p.id && p.name; }).map(function (p) { return { id: p.id, name: p.name, price: Number(p.price) || 0 }; }),
-      workers: (Array.isArray(raw.workers) ? raw.workers : []).filter(function (w) { return w && w.id && w.name; }).map(function (w) { return { id: w.id, name: String(w.name).trim() }; }),
+      workers: (Array.isArray(raw.workers) ? raw.workers : []).filter(function (w) { return w && w.id && w.name; }).map(function (w) { return { id: w.id, name: String(w.name).trim(), factoryId: w.factoryId || '' }; }),
       records: raw.records.filter(function (r) { return r && r.id && r.type && r.factoryId && r.date; }).map(function (r) {
         var workItems = Array.isArray(r.workItems) ? r.workItems.filter(function (w) { return w && w.id && w.worker && w.processId; }).map(function (w) {
           return { id: w.id, worker: String(w.worker).trim(), processId: w.processId, processName: w.processName || '', qty: Number(w.qty) || 0, rate: Number(w.rate) || 0, amount: Number(w.amount) || 0, materialId: w.materialId || '', materialName: w.materialName || '', materialQty: Number(w.materialQty) || 0, materialUnit: w.materialUnit || '' };
@@ -415,22 +415,32 @@
   }
 
 
+  function workerFactoryId(w) {
+    if (w && w.factoryId) return w.factoryId;
+    var rec = state.data.records.find(function (r) {
+      if ((r.type === 'work' || r.type === 'wage') && r.worker === w.name) return true;
+      return (r.workItems || []).some(function (x) { return x.worker === w.name; });
+    });
+    return rec ? rec.factoryId : '';
+  }
+
   function workerStats(name) {
     var work = [];
     var manual = [];
     var allWork = [];
     var allManual = [];
     state.data.records.forEach(function (r) {
+      if (state.factoryId !== 'all' && r.factoryId !== state.factoryId) return;
       if (r.type === 'finishedIn') {
         (r.workItems || []).forEach(function (w) {
           if (w.worker !== name) return;
-          var item = { date: r.date, factoryId: r.factoryId, productId: r.productId, processName: w.processName || (processDef(w.processId) || {}).name || '工序', qty: w.qty, rate: w.rate, amount: LedgerCore.workItemAmount(w), materialName: w.materialName, materialQty: w.materialQty, materialUnit: w.materialUnit };
+          var item = { recordId: r.id, itemId: w.id, date: r.date, factoryId: r.factoryId, productId: r.productId, processName: w.processName || (processDef(w.processId) || {}).name || '工序', qty: w.qty, rate: w.rate, amount: LedgerCore.workItemAmount(w), materialName: w.materialName, materialQty: w.materialQty, materialUnit: w.materialUnit };
           allWork.push(item);
           if (String(r.date || '').slice(0, 7) === state.yearMonth) work.push(item);
         });
       }
       if (r.type === 'work' && r.worker === name) {
-        var wi = { date: r.date, factoryId: r.factoryId, productId: r.productId, processName: r.processName || (processDef(r.processId) || {}).name || '工序', qty: r.qty, rate: r.rate, amount: LedgerCore.workItemAmount(r), materialName: r.materialName, materialQty: r.materialQty, materialUnit: r.materialUnit };
+        var wi = { recordId: r.id, itemId: '', date: r.date, factoryId: r.factoryId, productId: r.productId, processName: r.processName || (processDef(r.processId) || {}).name || '工序', qty: r.qty, rate: r.rate, amount: LedgerCore.workItemAmount(r), materialName: r.materialName, materialQty: r.materialQty, materialUnit: r.materialUnit };
         allWork.push(wi);
         if (String(r.date || '').slice(0, 7) === state.yearMonth) work.push(wi);
       }
@@ -448,9 +458,12 @@
   }
 
   function renderWorkers() {
-    var workers = state.data.workers || [];
+    var allWorkers = state.data.workers || [];
+    var workers = allWorkers.filter(function (w) { return state.factoryId === 'all' || workerFactoryId(w) === state.factoryId; });
     if (!workers.length) {
-      $('#main').innerHTML = '<div class="page-title"><h1>员工</h1><span>' + esc(monthLabel()) + '</span></div><div class="panel"><div class="empty" style="padding:34px 18px"><div style="font-size:15px;color:var(--ink-2);font-weight:600;margin-bottom:5px">还没有员工</div><div style="font-size:12px">先添加员工，再添加工序工价，最后记工</div></div><button class="add-mini" data-action="quick-add-worker">＋ 添加员工</button></div>';
+      var emptyTitle = allWorkers.length ? factoryName(state.factoryId) + '还没有员工' : '还没有员工';
+      var emptyHint = allWorkers.length ? '当前只显示本厂员工' : '先添加员工，再添加工序工价，最后记工';
+      $('#main').innerHTML = '<div class="page-title"><h1>员工</h1><span>' + esc(monthLabel()) + '</span></div><div class="panel"><div class="empty" style="padding:34px 18px"><div style="font-size:15px;color:var(--ink-2);font-weight:600;margin-bottom:5px">' + esc(emptyTitle) + '</div><div style="font-size:12px">' + esc(emptyHint) + '</div></div><button class="add-mini" data-action="quick-add-worker">＋ 添加员工</button></div>';
       return;
     }
     var selectedName = state.workerName && workers.some(function (w) { return w.name === state.workerName; }) ? state.workerName : workers[0].name;
@@ -466,7 +479,7 @@
     var periodLabel = day ? dateLabel(day) + ' ' + weekday(day) : monthLabel();
     var list = workers.map(function (w) {
       var s = workerStats(w.name);
-      return '<button class="worker-list-item ' + (w.name === selectedName ? 'active' : '') + '" data-worker-name="' + esc(w.name) + '"><span class="worker-avatar">' + esc(w.name.slice(0, 1)) + '</span><span class="worker-list-main"><b>' + esc(w.name) + '</b><small>' + esc(s.count) + ' 条工序 · 本月</small></span><strong>' + esc(money(s.monthWork)) + '</strong></button>';
+      return '<button class="worker-list-item ' + (w.name === selectedName ? 'active' : '') + '" data-worker-name="' + esc(w.name) + '"><span class="worker-avatar">' + esc(w.name.slice(0, 1)) + '</span><span class="worker-list-main"><b>' + esc(w.name) + '</b><small>' + esc(s.count) + ' 条工序 · 本月' + (workerFactoryId(w) ? '' : ' · 未分厂') + '</small></span><strong>' + esc(money(s.monthWork)) + '</strong></button>';
     }).join('');
     var dayMap = {};
     function dayGroup(date) {
@@ -479,7 +492,7 @@
       var g = dayMap[date];
       var rows = g.work.map(function (x) {
         var p = product(x.productId);
-        return '<div class="day-item"><div class="day-item-main"><b>' + esc(x.processName) + '</b><span>' + esc(p ? p.name : '未知成品') + ' · ' + esc(num(x.qty)) + ' ' + (p ? esc(p.unit) : '') + ' × ' + esc(money(x.rate)) + '</span></div><strong>' + esc(money(x.amount)) + '</strong></div>';
+        return '<div class="day-item"><div class="day-item-main"><b>' + esc(x.processName) + '</b><span>' + esc(p ? p.name : '未知成品') + ' · ' + esc(num(x.qty)) + ' ' + (p ? esc(p.unit) : '') + ' × ' + esc(money(x.rate)) + '</span></div><div class="day-item-side"><strong>' + esc(money(x.amount)) + '</strong><button class="add-mini day-edit" data-edit-work="' + esc(x.recordId) + '" data-work-item="' + esc(x.itemId || '') + '">改</button></div></div>';
       }).join('');
       return '<div class="day-card"><div class="day-head"><div class="day-date"><b>' + esc(dateLabel(date)) + '</b><span>' + esc(weekday(date)) + '</span></div><strong>' + esc(money(g.total)) + '</strong></div><div class="day-items">' + rows + '</div></div>';
     }).join('');
@@ -925,18 +938,57 @@
   }
 
 
+
+  function editWorkerWork(recordId, itemId) {
+    var rec = state.data.records.find(function (r) { return r.id === recordId; });
+    if (!rec) return;
+    var target = itemId ? (rec.workItems || []).find(function (w) { return w.id === itemId; }) : rec;
+    if (!target) return;
+    if (!itemId && rec.type !== 'work') return;
+    var processes = state.data.processes || [];
+    if (!processes.length) { toast('先添加工序工价'); return; }
+    var currentProcessId = target.processId || (processes.find(function (p) { return p.name === target.processName; }) || processes[0]).id;
+    var workerName = target.worker || rec.worker || '';
+    openEditor({
+      title: '修改记工 · ' + workerName,
+      fields: [
+        { name: 'processId', label: '工序', type: 'select', value: currentProcessId, options: processes.map(function (p) { return { value: p.id, label: p.name + ' · ' + money(p.price) + ' / 件' }; }) },
+        { name: 'qty', label: '数量', type: 'number', min: '0.01', step: '0.01', value: target.qty },
+        { name: 'rate', label: '每件工价（元）', type: 'number', min: '0.01', step: '0.01', value: target.rate }
+      ],
+      onSubmit: function (v, setError, close) {
+        var p = processDef(v.processId);
+        var qty = Number(v.qty);
+        var rate = Number(v.rate);
+        if (!p) { setError('请选择工序'); return false; }
+        if (!(qty > 0)) { setError('数量要大于 0'); return false; }
+        if (!(rate > 0)) { setError('工价要大于 0'); return false; }
+        target.processId = p.id;
+        target.processName = p.name;
+        target.qty = qty;
+        target.rate = rate;
+        target.amount = qty * rate;
+        state.data.demo = false;
+        save(); close(); renderWorkers(); toast('已修改：' + p.name + ' · ' + num(qty) + ' × ' + money(rate));
+        return true;
+      }
+    });
+  }
   function addWorkFor(workerName) {
     var processes = state.data.processes || [];
     var products = state.data.products || [];
     if (!processes.length) { toast('先添加工序工价'); return; }
     if (!products.length) { toast('先在基础资料 → 工价 添加成品'); return; }
-    var defaultFactory = state.factoryId === 'all' ? allowedFactories()[0].id : state.factoryId;
+    var workerObj = (state.data.workers || []).find(function (w) { return w.name === workerName; });
+    var workerFactory = workerFactoryId(workerObj);
+    var defaultFactory = workerFactory || (state.factoryId === 'all' ? allowedFactories()[0].id : state.factoryId);
+    var factoryList = allowedFactories().filter(function (f) { return !workerFactory || f.id === workerFactory; });
     var defaultDate = state.workerDate || today;
     openEditor({
       title: '记工 · ' + workerName,
       fields: [
         { name: 'date', label: '日期', type: 'date', value: defaultDate },
-        { name: 'factoryId', label: '工厂', type: 'select', value: defaultFactory, options: allowedFactories().map(function (f) { return { value: f.id, label: f.name }; }) },
+        { name: 'factoryId', label: '工厂', type: 'select', value: defaultFactory, options: factoryList.map(function (f) { return { value: f.id, label: f.name }; }) },
         { name: 'productId', label: '成品', type: 'select', value: products[0].id, options: products.map(function (p) { return { value: p.id, label: p.name + ' · ' + p.unit }; }) },
         { name: 'processId', label: '工序', type: 'select', value: processes[0].id, options: processes.map(function (p) { return { value: p.id, label: p.name + ' · ' + money(p.price) + ' / 件' }; }) },
         { name: 'qty', label: '数量', value: '', type: 'number', min: '0.01', step: '0.01' }
@@ -1127,17 +1179,25 @@
   }
 
   function addWorkerQuick() {
+    var defaultFactory = state.factoryId === 'all' ? allowedFactories()[0].id : state.factoryId;
+    var factoryOpts = allowedFactories().map(function (f) { return { value: f.id, label: f.name }; });
     openEditor({
       title: '添加员工',
-      fields: [{ name: 'name', label: '员工姓名', value: '' }],
+      fields: [
+        { name: 'name', label: '员工姓名', value: '' },
+        { name: 'factoryId', label: '属于哪个厂', type: 'select', value: defaultFactory, options: factoryOpts }
+      ],
       onSubmit: function (v, setError, close) {
         var name = String(v.name || '').trim();
+        var factoryId = String(v.factoryId || '');
         if (!name) { setError('请输入员工姓名'); return false; }
+        if (!factoryId) { setError('请选择工厂'); return false; }
         if ((state.data.workers || []).some(function (w) { return w.name === name; })) { setError('员工已存在'); return false; }
         state.data.workers = state.data.workers || [];
-        state.data.workers.push({ id: uid('emp'), name: name });
+        state.data.workers.push({ id: uid('emp'), name: name, factoryId: factoryId });
         state.workerName = name;
         state.workerDate = '';
+        if (state.factoryId !== 'all' && state.factoryId !== factoryId) state.factoryId = factoryId;
         save(); close(); renderWorkers(); toast('已添加员工：' + name);
         return true;
       }
@@ -1145,15 +1205,21 @@
   }
 
   function addWorker() {
+    var defaultFactory = state.factoryId === 'all' ? allowedFactories()[0].id : state.factoryId;
     openEditor({
       title: '添加员工',
-      fields: [{ name: 'name', label: '员工姓名', value: '' }],
+      fields: [
+        { name: 'name', label: '员工姓名', value: '' },
+        { name: 'factoryId', label: '属于哪个厂', type: 'select', value: defaultFactory, options: allowedFactories().map(function (f) { return { value: f.id, label: f.name }; }) }
+      ],
       onSubmit: function (v, setError, close) {
         var name = String(v.name || '').trim();
+        var factoryId = String(v.factoryId || '');
         if (!name) { setError('请输入员工姓名'); return false; }
+        if (!factoryId) { setError('请选择工厂'); return false; }
         if ((state.data.workers || []).some(function (w) { return w.name === name; })) { setError('员工已存在'); return false; }
         state.data.workers = state.data.workers || [];
-        state.data.workers.push({ id: uid('emp'), name: name });
+        state.data.workers.push({ id: uid('emp'), name: name, factoryId: factoryId });
         save(); close(); refreshCatalog(); toast('已添加员工');
         return true;
       }
@@ -1163,15 +1229,27 @@
   function editWorker(workerId) {
     var w = (state.data.workers || []).find(function (x) { return x.id === workerId; });
     if (!w) return;
+    var currentFactory = workerFactoryId(w) || allowedFactories()[0].id;
+    var hasWork = state.data.records.some(function (r) {
+      if ((r.type === 'work' || r.type === 'wage') && r.worker === w.name) return true;
+      return (r.workItems || []).some(function (item) { return item.worker === w.name; });
+    });
     openEditor({
       title: '修改员工',
-      fields: [{ name: 'name', label: '员工姓名', value: w.name }],
+      fields: [
+        { name: 'name', label: '员工姓名', value: w.name },
+        { name: 'factoryId', label: '属于哪个厂', type: 'select', value: currentFactory, options: allowedFactories().map(function (f) { return { value: f.id, label: f.name }; }) }
+      ],
       onSubmit: function (v, setError, close) {
         var name = String(v.name || '').trim();
+        var factoryId = String(v.factoryId || '');
         if (!name) { setError('请输入员工姓名'); return false; }
+        if (!factoryId) { setError('请选择工厂'); return false; }
+        if (factoryId !== currentFactory && hasWork) { setError('这个员工已经有记工记录，不能直接换厂'); return false; }
         if (name !== w.name && (state.data.workers || []).some(function (x) { return x.id !== w.id && x.name === name; })) { setError('员工已存在'); return false; }
         var oldName = w.name;
         w.name = name;
+        w.factoryId = factoryId;
         state.data.records.forEach(function (r) {
           if ((r.type === 'wage' || r.type === 'work') && r.worker === oldName) r.worker = name;
           (r.workItems || []).forEach(function (item) { if (item.worker === oldName) item.worker = name; });
@@ -1348,6 +1426,7 @@
     var deleteMasterBtn = event.target.closest('[data-delete-master]'); if (deleteMasterBtn) { deleteMaster(deleteMasterBtn.dataset.deleteMaster, deleteMasterBtn.dataset.masterId); return; }
     var viewWorkerBtn = event.target.closest('[data-view-worker]'); if (viewWorkerBtn) { openWorker(viewWorkerBtn.dataset.viewWorker); return; }
     var addWorkForBtn = event.target.closest('[data-add-work-for]'); if (addWorkForBtn) { addWorkFor(addWorkForBtn.dataset.addWorkFor); return; }
+    var editWorkBtn = event.target.closest('[data-edit-work]'); if (editWorkBtn) { editWorkerWork(editWorkBtn.dataset.editWork, editWorkBtn.dataset.workItem || ''); return; }
     var editMaterialBtn = event.target.closest('[data-edit-material]'); if (editMaterialBtn) { editMaterial(editMaterialBtn.dataset.editMaterial); return; }
     var editWorkerBtn = event.target.closest('[data-edit-worker]'); if (editWorkerBtn) { editWorker(editWorkerBtn.dataset.editWorker); return; }
     var editFactoryBtn = event.target.closest('[data-edit-factory]'); if (editFactoryBtn) { editFactoryName(editFactoryBtn.dataset.editFactory); return; }
