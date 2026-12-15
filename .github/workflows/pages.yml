@@ -1,4 +1,4 @@
-﻿name: Deploy static app to GitHub Pages
+name: Deploy static app to GitHub Pages
 
 on:
   push:
@@ -26,10 +26,11 @@ jobs:
 
       - name: Prepare static site
         run: |
-          mkdir -p _site/samples
-          cp index.html app.css app.js tokens.css xlsx-lite.js sw.js manifest.webmanifest .nojekyll _site/
+          mkdir -p _site/samples _site/update
+          cp index.html app.css app.js ledger-core.js tokens.css xlsx-lite.js sw.js manifest.webmanifest .nojekyll _site/
           cp icon.svg icon-180.png icon-512.png _site/
           cp samples/*.xlsx _site/samples/
+          cp update/version.json update/app-update.zip _site/update/
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
@@ -44,4 +45,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-

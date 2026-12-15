@@ -1,13 +1,11 @@
 {
-  "name": "厂记 · 户外座椅账本",
-  "short_name": "厂记",
-  "description": "户外座椅厂的材料采购、原料领用、成品入库、销售和库存，数据保存在本机。",
-  "lang": "zh-CN",
+  "name": "代加工账本",
+  "short_name": "代加工",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f2f2f7",
-  "theme_color": "#17232d",
+  "background_color": "#f2f4f2",
+  "theme_color": "#173f35",
   "icons": [
     {
       "src": "icon-180.png",
@@ -18,7 +16,7 @@
       "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any"
+      "purpose": "any maskable"
     }
   ]
 }

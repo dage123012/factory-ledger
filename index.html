@@ -1,27 +1,47 @@
 <!doctype html>
-<html lang="zh-CN" data-state="home">
+<html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="厂记">
-  <meta name="dsh-design" content="app">
-  <meta name="dsh-states" content="home:总览, purchases:进货, sales:出货, stock:库存, reports:报表, addout:销售出货, export:导出">
-  <title>厂记 · 户外座椅厂</title>
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon-180.png">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="tokens.css">
-  <link rel="stylesheet" href="app.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="dsh-design" content="desktop">
+<meta name="theme-color" content="#173f35">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>代加工账本</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-  <div class="app" id="app"></div>
-  <div id="sheet-root"></div>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="xlsx-lite.js"></script>
-  <script src="app.js"></script>
+<div class="app">
+  <header class="topbar">
+    <div class="top-row">
+      <div class="brand"><span class="brand-mark">加</span><div><strong>代加工账本</strong><small id="today-label"></small></div></div>
+      <div class="top-tools"><input type="month" id="month-picker" aria-label="账期"><button class="icon-btn" id="settings-btn" data-action="settings" aria-label="设置">⋯</button></div>
+    </div>
+    <div class="factory-row" id="factory-row"></div>
+  </header>
+
+  <main id="main"></main>
+
+  <nav class="bottom-nav" aria-label="主导航">
+    <div class="side-brand"><span class="side-mark">厂</span><div><b>厂记</b><small>代加工账本</small></div></div>
+    <button data-tab="home" class="active"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4v-9Z"/></svg><span>总览</span></button>
+    <button data-tab="workers"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 100-8 4 4 0 000 8Zm-7 8a7 7 0 0114 0H5Z"/></svg><span>员工</span></button>
+    <button data-tab="ledger"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5V4Zm3 4h8v2H8V8Zm0 4h8v2H8v-2Zm0 4h5v2H8v-2Z"/></svg><span>流水</span></button>
+    <button data-tab="stock"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4V5Zm4 4h8v2H8V9Zm0 4h5v2H8v-2Z"/></svg><span>库存</span></button>
+    <button data-tab="report"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5V4Zm3 4h8v2H8V8Zm0 4h8v2H8v-2Zm0 4h5v2H8v-2Z"/></svg><span>报表</span></button>
+    <div class="side-footer"><button class="side-update" data-action="check-update"><span>更</span>检查更新</button><span class="side-note">数据保存在本机</span></div>
+  </nav>
+
+  <button class="fab" data-action="add" aria-label="新增记录">＋</button>
+  <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+  <div class="sheet" id="sheet" hidden></div>
+  <button class="sheet-external-close" id="sheet-external-close" data-action="close-sheet" hidden>关闭</button>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+<script src="xlsx-lite.js"></script>
+<script src="ledger-core.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

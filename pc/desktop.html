@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="dsh-design" content="desktop windows">
+<title>代加工 · 电脑汇总</title>
+<link rel="stylesheet" href="desktop.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand-wrap"><div class="brand-mark">加</div><div><strong>代加工 · 电脑汇总</strong><span>只读 · 手机 JSON 自动留档</span></div></div>
+  <div class="top-actions"><span id="source-status">等待手机备份</span><button data-action="open-watch">同步文件夹</button></div>
+</header>
+<main>
+  <section class="page-head">
+    <div><p class="eyebrow" id="today-label"></p><h1>四厂经营汇总</h1><p class="sub">应收加工费、实收、未收、工资和其他支出</p></div>
+    <div class="factory-row" id="factory-row"></div>
+  </section>
+  <section class="kpis" id="kpis"></section>
+  <section class="grid">
+    <div class="panel"><div class="panel-head"><div><h2>四个厂</h2><p>本月与累计未收</p></div></div><div class="table-wrap"><table><thead><tr><th>厂</th><th class="num">本月应收</th><th class="num">本月实收</th><th class="num">累计未收</th><th class="num">本月支出</th><th class="num">工资</th><th class="num">毛利</th></tr></thead><tbody id="factory-body"></tbody></table></div></div>
+    <div class="panel"><div class="panel-head"><div><h2>客户未收</h2><p>按客户合计</p></div></div><div class="table-wrap"><table><thead><tr><th>客户</th><th class="num">应收</th><th class="num">实收</th><th class="num">未收</th></tr></thead><tbody id="client-body"></tbody></table></div></div>
+  </section>
+  <section class="storage">
+    <div><b>同步文件夹</b><span>文档\厂记同步</span></div>
+    <div><b>原始数据</b><span>文档\厂记电脑数据\原始备份</span></div>
+    <div><b>汇总数据</b><span>文档\厂记电脑数据\汇总</span></div>
+  </section>
+</main>
+<script src="desktop.js"></script>
+</body>
+</html>
