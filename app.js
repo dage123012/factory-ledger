@@ -492,7 +492,7 @@
       var g = dayMap[date];
       var rows = g.work.map(function (x) {
         var p = product(x.productId);
-        return '<div class="day-item"><div class="day-item-main"><b>' + esc(x.processName) + '</b><span>' + esc(p ? p.name : '未知成品') + ' · ' + esc(num(x.qty)) + ' ' + (p ? esc(p.unit) : '') + ' × ' + esc(money(x.rate)) + '</span></div><div class="day-item-side"><strong>' + esc(money(x.amount)) + '</strong><button class="add-mini day-edit" data-edit-work="' + esc(x.recordId) + '" data-work-item="' + esc(x.itemId || '') + '">改</button></div></div>';
+        return '<div class="day-item"><div class="day-item-main"><b>' + esc(x.processName) + '</b><span>' + esc(p ? p.name : '未知成品') + ' · ' + esc(num(x.qty)) + ' ' + (p ? esc(p.unit) : '') + ' × ' + esc(money(x.rate)) + '</span></div><div class="day-item-side"><strong>' + esc(money(x.amount)) + '</strong><button class="add-mini day-edit" data-edit-work="' + esc(x.recordId) + '" data-work-item="' + esc(x.itemId || '') + '">改</button><button class="add-mini day-edit danger-text" data-delete-worker-work="' + esc(x.recordId) + '" data-work-item="' + esc(x.itemId || '') + '">删</button></div></div>';
       }).join('');
       return '<div class="day-card"><div class="day-head"><div class="day-date"><b>' + esc(dateLabel(date)) + '</b><span>' + esc(weekday(date)) + '</span></div><strong>' + esc(money(g.total)) + '</strong></div><div class="day-items">' + rows + '</div></div>';
     }).join('');
@@ -939,6 +939,20 @@
 
 
 
+
+  function deleteWorkerWork(recordId, itemId) {
+    var rec = state.data.records.find(function (r) { return r.id === recordId; });
+    if (!rec) return;
+    var target = itemId ? (rec.workItems || []).find(function (w) { return w.id === itemId; }) : rec;
+    if (!target) return;
+    if (!itemId && rec.type !== 'work') return;
+    var label = (target.processName || '记工') + ' · ' + num(target.qty) + ' 件';
+    if (!confirm('确定删除这条记工？\n' + label + '\n删除后工资和支出会重新计算。')) return;
+    if (itemId) rec.workItems = (rec.workItems || []).filter(function (w) { return w.id !== itemId; });
+    else state.data.records = state.data.records.filter(function (r) { return r.id !== recordId; });
+    state.data.demo = false;
+    save(); auditAction('删除记工', label); renderWorkers(); toast('已删除，可以重新记工');
+  }
   function editWorkerWork(recordId, itemId) {
     var rec = state.data.records.find(function (r) { return r.id === recordId; });
     if (!rec) return;
@@ -1427,6 +1441,7 @@
     var viewWorkerBtn = event.target.closest('[data-view-worker]'); if (viewWorkerBtn) { openWorker(viewWorkerBtn.dataset.viewWorker); return; }
     var addWorkForBtn = event.target.closest('[data-add-work-for]'); if (addWorkForBtn) { addWorkFor(addWorkForBtn.dataset.addWorkFor); return; }
     var editWorkBtn = event.target.closest('[data-edit-work]'); if (editWorkBtn) { editWorkerWork(editWorkBtn.dataset.editWork, editWorkBtn.dataset.workItem || ''); return; }
+    var delWorkerWorkBtn = event.target.closest('[data-delete-worker-work]'); if (delWorkerWorkBtn) { deleteWorkerWork(delWorkerWorkBtn.dataset.deleteWorkerWork, delWorkerWorkBtn.dataset.workItem || ''); return; }
     var editMaterialBtn = event.target.closest('[data-edit-material]'); if (editMaterialBtn) { editMaterial(editMaterialBtn.dataset.editMaterial); return; }
     var editWorkerBtn = event.target.closest('[data-edit-worker]'); if (editWorkerBtn) { editWorker(editWorkerBtn.dataset.editWorker); return; }
     var editFactoryBtn = event.target.closest('[data-edit-factory]'); if (editFactoryBtn) { editFactoryName(editFactoryBtn.dataset.editFactory); return; }
