@@ -18,7 +18,7 @@
   var canEdit = true;
   var lockedFactoryId = '';
   var initialTab = window.__START_TAB === 'workers' ? 'workers' : 'home';
-  var state = { data: null, factoryId: lockedFactoryId || 'all', tab: initialTab, filter: 'all', yearMonth: thisMonth, masterOpen: false, masterTab: 'workers', workerName: '', workerDate: '' };
+  var state = { data: null, factoryId: lockedFactoryId || 'all', tab: initialTab, filter: 'all', yearMonth: thisMonth, masterOpen: false, masterTab: 'workers', workerName: '', workerDate: '', ledgerDate: '' };
 
   function allowedFactories() {
     return isAdmin ? state.data.factories : state.data.factories.filter(function (f) { return f.id === lockedFactoryId; });
@@ -298,9 +298,13 @@
 
   function renderLedger() {
     var types = [['all', '全部'], ['materialIn', '入库'], ['finishedIn', '成品'], ['out', '出库'], ['materialOut', '退料'], ['receipt', '实收'], ['expense', '支出'], ['wage', '工资'], ['work', '记工']];
-    var filtered = selectedRecords().filter(function (r) { return state.filter === 'all' || r.type === state.filter; });
+    var ledgerDate = state.ledgerDate;
+    var filtered = monthRecords(selectedRecords()).filter(function (r) {
+      return (!ledgerDate || r.date === ledgerDate) && (state.filter === 'all' || r.type === state.filter);
+    });
     filtered.sort(function (a, b) { return a.date === b.date ? (b.createdAt || 0) - (a.createdAt || 0) : (a.date < b.date ? 1 : -1); });
-    var html = '<div class="page-title"><h1>流水</h1><span>共 ' + filtered.length + ' 笔</span></div><div class="filter-row">' +
+    var filterBar = '<div class="worker-filter ledger-filter"><span>查看</span><button class="worker-period ' + (ledgerDate ? '' : 'active') + '" data-ledger-date="">本月</button><input type="date" id="ledger-date" value="' + esc(ledgerDate) + '" max="' + today + '" aria-label="选日期"><span class="worker-filter-note">选日期后只看当天</span></div>';
+    var html = '<div class="page-title"><h1>流水</h1><span>共 ' + filtered.length + ' 笔</span></div>' + filterBar + '<div class="filter-row">' +
       types.map(function (t) { return '<button class="filter ' + (state.filter === t[0] ? 'active' : '') + '" data-filter="' + t[0] + '">' + t[1] + '</button>'; }).join('') +
       '</div><div class="record-list">' + (filtered.length ? filtered.map(recordCard).join('') : '<div class="empty">这个筛选下还没有记录</div>') + '</div>';
     $('#main').innerHTML = html;
@@ -1416,6 +1420,7 @@
       if (!monthPicker.value) { monthPicker.value = state.yearMonth; return; }
       state.yearMonth = monthPicker.value;
       state.workerDate = '';
+      state.ledgerDate = '';
       render();
     });
   }
@@ -1425,12 +1430,18 @@
       state.workerDate = event.target.value || '';
       if (state.tab === 'workers') renderWorkers();
     }
+    if (event.target && event.target.id === 'ledger-date') {
+      state.ledgerDate = event.target.value || '';
+      if (state.ledgerDate) state.yearMonth = state.ledgerDate.slice(0, 7);
+      if (state.tab === 'ledger') render();
+    }
   });
 
   document.addEventListener('click', function (event) {
     var tab = event.target.closest('[data-tab]'); if (tab) { state.tab = tab.dataset.tab; render(); return; }
     var workerBtn = event.target.closest('[data-worker-name]'); if (workerBtn) { state.workerName = workerBtn.dataset.workerName; renderWorkers(); return; }
     var workerDateBtn = event.target.closest('[data-worker-date]'); if (workerDateBtn) { state.workerDate = workerDateBtn.dataset.workerDate || ''; renderWorkers(); return; }
+    var ledgerDateBtn = event.target.closest('[data-ledger-date]'); if (ledgerDateBtn) { state.ledgerDate = ledgerDateBtn.dataset.ledgerDate || ''; if (state.tab === 'ledger') render(); return; }
     var factory = event.target.closest('[data-factory]'); if (factory) { state.factoryId = factory.dataset.factory; render(); return; }
     var filter = event.target.closest('[data-filter]'); if (filter) { state.filter = filter.dataset.filter; render(); return; }
     var add = event.target.closest('[data-add-type]'); if (add) { openForm(add.dataset.addType); return; }
