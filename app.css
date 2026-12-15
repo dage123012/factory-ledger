@@ -405,6 +405,14 @@ body.auth-locked .app { display: none !important; }
 .prompt-error { color: var(--red); font-size: 12px; min-height: 17px; margin: 2px 0 6px; }
 .prompt-actions { display: flex; gap: 9px; margin-top: 8px; }
 .prompt-actions .primary-btn, .prompt-actions .secondary-btn { flex: 1; }
+.choice-message { margin: 0 0 14px; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
+.choice-actions { display: flex; flex-direction: column; gap: 8px; }
+.choice-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); text-align: left; }
+.choice-btn b { font-size: 13px; font-weight: 600; }
+.choice-btn small { font-size: 11px; line-height: 1.4; color: var(--muted); }
+.choice-btn.is-primary { border-color: var(--green); background: #f0f8f4; }
+.choice-btn.is-primary b { color: var(--green); }
+.choice-btn.is-cancel b { color: var(--muted); }
 
 
 /* 基础资料 */
@@ -435,7 +443,9 @@ body.auth-locked .app { display: none !important; }
 .worker-detail-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .worker-detail-head h2 { margin: 0; font-size: 22px; letter-spacing: -.03em; }
 .worker-detail-head p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
-.worker-head-actions { display: flex; align-items: center; gap: 10px; }
+.worker-head-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 7px 10px; }
+.worker-total-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.worker-payout { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .worker-total { font-size: 22px; font-weight: 700; color: var(--profit); font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) {
   .worker-layout { grid-template-columns: 1fr; }
@@ -449,8 +459,23 @@ body.auth-locked .app { display: none !important; }
 .worker-period.active { background: var(--green); color: #fff; border-color: var(--green); }
 .worker-filter input[type="date"] { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 12px; color-scheme: light; }
 .worker-filter-note { color: var(--muted); font-size: 11px; margin-left: auto; }
+.ledger-search-row { margin: 0 0 12px; }
+.ledger-search { width: 100%; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 9px; padding: 8px 11px; font: inherit; font-size: 13px; background: var(--surface); color: var(--ink); }
 /* 按天记账的员工页 */
 .worker-summary { grid-template-columns: repeat(2, 1fr); }
+.pay-panel { margin-bottom: 14px; padding: 0 0 12px; }
+.pay-panel .panel-head { padding: 13px 16px 6px; flex-wrap: wrap; gap: 8px; }
+.pay-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.pay-summary { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 0 16px; }
+.pay-summary > div { display: flex; justify-content: space-between; align-items: baseline; background: var(--surface-2); border-radius: 9px; padding: 8px 10px; }
+.pay-summary span { font-size: 11px; color: var(--muted); }
+.pay-summary b { font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.pay-list { margin: 8px 16px 0; border-top: 1px solid var(--line); }
+.pay-item { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 12px; }
+.pay-item + .pay-item { border-top: 1px solid var(--line); }
+.pay-date { color: var(--muted); width: 84px; flex: none; }
+.pay-note { flex: 1; color: var(--ink-2); }
+.pay-item strong { font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .worker-side-foot { padding: 10px 10px 0; }
 .worker-side-foot .add-mini { display: block; width: 100%; text-align: center; border-style: solid; background: var(--surface-2); }
 .price-panel { margin-bottom: 14px; padding-bottom: 12px; }
