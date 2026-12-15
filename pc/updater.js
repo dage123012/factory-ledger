@@ -14,9 +14,16 @@ function configPath() {
   return path.join(app.getPath('documents'), '厂记电脑数据', 'update-config.json');
 }
 
+const DEFAULT_MANIFEST_URL = 'https://dage123012.github.io/factory-ledger/update/version.json';
+
 function readConfig() {
-  try { return JSON.parse(fs.readFileSync(configPath(), 'utf8')); }
-  catch (err) { return null; }
+  try {
+    if (fs.existsSync(configPath())) {
+      var cfg = JSON.parse(fs.readFileSync(configPath(), 'utf8'));
+      if (cfg && typeof cfg.manifestUrl === 'string') return cfg;
+    }
+  } catch (err) {}
+  return { manifestUrl: DEFAULT_MANIFEST_URL };
 }
 
 function compareVersions(a, b) {
