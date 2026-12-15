@@ -59,21 +59,33 @@ function fetchJson(url, redirects) {
   });
 }
 
-function downloadFile(url, dest, redirects) {
+function downloadFile(url, dest, redirects, onProgress) {
   redirects = redirects || 0;
   return new Promise(function (resolve, reject) {
     var lib = url.indexOf('https:') === 0 ? https : http;
     var req = lib.get(url, { headers: { 'User-Agent': 'contract-ledger-updater' } }, function (res) {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 5) {
         res.resume();
-        resolve(downloadFile(res.headers.location, dest, redirects + 1));
+        resolve(downloadFile(res.headers.location, dest, redirects + 1, onProgress));
         return;
       }
       if (res.statusCode !== 200) { reject(new Error('下载失败：HTTP ' + res.statusCode)); return; }
+      var total = Number(res.headers['content-length']) || 0;
+      var received = 0;
+      var lastSent = 0;
       var file = fs.createWriteStream(dest);
+      res.on('data', function (chunk) {
+        received += chunk.length;
+        var now = Date.now();
+        if (onProgress && (now - lastSent > 80 || received === total)) {
+          lastSent = now;
+          onProgress(received, total);
+        }
+      });
       res.pipe(file);
       file.on('finish', function () { file.close(function () { resolve(dest); }); });
       file.on('error', reject);
+      res.on('error', reject);
     });
     req.setTimeout(30000, function () { req.destroy(new Error('下载超时')); });
     req.on('error', reject);
@@ -84,44 +96,71 @@ function sha256File(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
-function runUpdater(zipPath) {
+function sendProgress(win, data) {
+  try {
+    if (win && !win.isDestroyed()) win.webContents.send('update:progress', data);
+  } catch (err) {}
+}
+
+function psQuote(value) {
+  return "'" + String(value).replace(/'/g, "''") + "'";
+}
+
+function expandZip(zipPath, dest) {
+  return new Promise(function (resolve, reject) {
+    var script = "$ErrorActionPreference = 'Stop'\nExpand-Archive -LiteralPath " + psQuote(zipPath) + " -DestinationPath " + psQuote(dest) + " -Force\n";
+    var encoded = Buffer.from(script, 'utf16le').toString('base64');
+    var child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    var err = '';
+    child.stderr.on('data', function (chunk) { err += chunk.toString(); });
+    child.on('error', reject);
+    child.on('exit', function (code) {
+      if (code === 0) resolve();
+      else reject(new Error('解压更新包失败：' + (err || ('退出码 ' + code))));
+    });
+  });
+}
+
+function copyDir(src, dest) {
+  fs.mkdirSync(dest, { recursive: true });
+  fs.readdirSync(src, { withFileTypes: true }).forEach(function (entry) {
+    var from = path.join(src, entry.name);
+    var to = path.join(dest, entry.name);
+    if (entry.isDirectory()) copyDir(from, to);
+    else fs.copyFileSync(from, to);
+  });
+}
+
+async function applyUpdate(zipPath, expectedVersion, win) {
   var appDir = __dirname;
   var resourcesDir = path.dirname(appDir);
-  var backup = path.join(resourcesDir, 'app-backup-' + Date.now());
-  var tempDir = path.join(app.getPath('temp'), 'contract-update-' + Date.now());
-  var script = path.join(tempDir, 'apply-update.ps1');
-  fs.mkdirSync(tempDir, { recursive: true });
-  var ps = [
-    'param([string]$AppDir,[string]$Zip,[string]$Exe,[int]$WaitPid,[string]$Backup)',
-    'for($i=0; $i -lt 60; $i++){ if(-not (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue)){ break }; Start-Sleep -Milliseconds 500 }',
-    '$tmp = Join-Path $env:TEMP ("contract-update-extract-" + [guid]::NewGuid().ToString("N"))',
-    'New-Item -ItemType Directory -Force -Path $tmp | Out-Null',
-    '$ok = $false',
-    'try {',
-    '  Expand-Archive -LiteralPath $Zip -DestinationPath $tmp -Force',
-    '  $source = $tmp',
-    '  if (Test-Path (Join-Path $tmp "resources\\app\\desktop.html")) { $source = Join-Path $tmp "resources\\app" }',
-    '  if (-not (Test-Path (Join-Path $source "desktop.html"))) { throw "Update package missing desktop.html" }',
-    '  if (Test-Path $AppDir) {',
-    '    if (Test-Path $Backup) { Remove-Item -LiteralPath $Backup -Recurse -Force }',
-    '    Rename-Item -LiteralPath $AppDir -NewName (Split-Path $Backup -Leaf)',
-    '  }',
-    '  New-Item -ItemType Directory -Force -Path $AppDir | Out-Null',
-    '  Copy-Item -Path (Join-Path $source "*") -Destination $AppDir -Recurse -Force',
-    '  $ok = $true',
-    '  Start-Process -FilePath $Exe -ArgumentList @($AppDir)',
-    '} catch {',
-    '  if (Test-Path $AppDir) { Remove-Item -LiteralPath $AppDir -Recurse -Force -ErrorAction SilentlyContinue }',
-    '  if (Test-Path $Backup) { Rename-Item -LiteralPath $Backup -NewName "app" }',
-    '  if (Test-Path $AppDir) { Start-Process -FilePath $Exe -ArgumentList @($AppDir) }',
-    '} finally {',
-    '  if ($ok -and (Test-Path $Backup)) { Remove-Item -LiteralPath $Backup -Recurse -Force -ErrorAction SilentlyContinue }',
-    '  if (Test-Path $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }',
-    '}'
-  ].join('\r\n');
-  fs.writeFileSync(script, ps, 'utf8');
-  var child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-AppDir', appDir, '-Zip', zipPath, '-Exe', process.execPath, '-WaitPid', String(process.pid), '-Backup', backup], { detached: true, stdio: 'ignore' });
-  child.unref();
+  var extractDir = path.join(app.getPath('temp'), 'contract-update-extract-' + Date.now());
+  fs.mkdirSync(extractDir, { recursive: true });
+  try {
+    sendProgress(win, { phase: 'verifying', percent: 100 });
+    await expandZip(zipPath, extractDir);
+    var source = extractDir;
+    if (fs.existsSync(path.join(extractDir, 'resources', 'app', 'desktop.html'))) source = path.join(extractDir, 'resources', 'app');
+    if (!fs.existsSync(path.join(source, 'desktop.html'))) throw new Error('更新包缺少程序文件');
+    var pkg = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
+    if (compareVersions(pkg.version, expectedVersion) !== 0) throw new Error('更新包版本不一致');
+    var backup = path.join(resourcesDir, 'app-backup-' + Date.now());
+    copyDir(appDir, backup);
+    sendProgress(win, { phase: 'applying', percent: 100 });
+    try {
+      copyDir(source, appDir);
+    } catch (copyErr) {
+      try { copyDir(backup, appDir); } catch (rollbackErr) {}
+      throw new Error('替换程序文件失败：' + String(copyErr && copyErr.message || copyErr));
+    }
+    sendProgress(win, { phase: 'restarting', percent: 100 });
+    setTimeout(function () {
+      try { app.relaunch({ args: process.argv.slice(1) }); } catch (err) {}
+      app.exit(0);
+    }, 700);
+  } finally {
+    try { fs.rmSync(extractDir, { recursive: true, force: true }); } catch (err) {}
+  }
 }
 
 async function checkForUpdates(win, showDialog) {
@@ -145,16 +184,20 @@ async function checkForUpdates(win, showDialog) {
     }
     busy = true;
     var tmpZip = path.join(app.getPath('temp'), 'contract-update-' + Date.now() + '.zip');
-    await downloadFile(manifest.url, tmpZip);
+    sendProgress(win, { phase: 'downloading', percent: 0, received: 0, total: 0 });
+    await downloadFile(manifest.url, tmpZip, 0, function (received, total) {
+      sendProgress(win, { phase: 'downloading', received: received, total: total, percent: total > 0 ? Math.min(99, Math.floor(received / total * 100)) : 0 });
+    });
     if (manifest.sha256) {
+      sendProgress(win, { phase: 'verifying', percent: 100 });
       var actual = sha256File(tmpZip);
       if (actual.toLowerCase() !== String(manifest.sha256).toLowerCase()) throw new Error('更新包校验失败');
     }
-    runUpdater(tmpZip);
-    setTimeout(function () { app.quit(); }, 500);
+    await applyUpdate(tmpZip, manifest.version, win);
     return { ok: true, updating: true, version: manifest.version };
   } catch (err) {
     busy = false;
+    sendProgress(win, { phase: 'error', message: String(err && err.message || err) });
     if (showDialog && win) await dialog.showMessageBox(win, { type: 'error', title: '更新失败', message: String(err && err.message || err) });
     return { ok: false, message: String(err && err.message || err) };
   }

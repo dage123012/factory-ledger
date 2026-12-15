@@ -479,3 +479,15 @@ body.auth-locked .app { display: none !important; }
 .day-item.is-manual { background: var(--surface-2); }
 .day-item.is-manual > strong { color: var(--ink-2); }
 
+/* 更新进度 */
+.update-progress-layer { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: rgba(15, 31, 43, .5); }
+.update-progress-card { position: relative; width: min(360px, 88vw); box-sizing: border-box; background: #fff; border-radius: 16px; padding: 22px 24px 20px; box-shadow: 0 22px 60px rgba(15, 31, 43, .28); }
+.update-progress-card h2 { margin: 0 0 14px; font-size: 16px; color: var(--ink); }
+.update-progress-track { height: 8px; border-radius: 99px; background: #e8eef3; overflow: hidden; }
+.update-progress-track i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--green); transition: width .18s ease; }
+.update-progress-card p { margin: 10px 0 0; min-height: 16px; color: var(--muted); font-size: 12px; line-height: 1.5; word-break: break-word; }
+.update-progress-close { position: absolute; top: 12px; right: 14px; border: 0; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; padding: 4px; }
+.update-progress-layer.is-error .update-progress-track i { background: var(--red); }
+.update-progress-layer.is-error h2 { color: var(--red); }
+
+

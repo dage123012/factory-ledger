@@ -1404,6 +1404,53 @@
     });
   }
 
+
+  function setupUpdateProgress() {
+    if (!window.pcDesktop || !window.pcDesktop.onUpdateProgress) return;
+    window.pcDesktop.onUpdateProgress(function (data) {
+      data = data || {};
+      var layer = document.getElementById('update-progress-layer');
+      if (!layer) {
+        layer = document.createElement('div');
+        layer.id = 'update-progress-layer';
+        layer.className = 'update-progress-layer';
+        layer.innerHTML = '<div class="update-progress-card"><button type="button" class="update-progress-close" aria-label="关闭">×</button><h2 id="update-progress-title">正在更新</h2><div class="update-progress-track"><i id="update-progress-bar"></i></div><p id="update-progress-text"></p></div>';
+        document.body.appendChild(layer);
+        layer.querySelector('.update-progress-close').addEventListener('click', function () { layer.remove(); });
+      }
+      var title = layer.querySelector('#update-progress-title');
+      var bar = layer.querySelector('#update-progress-bar');
+      var text = layer.querySelector('#update-progress-text');
+      if (data.phase === 'error') {
+        layer.classList.add('is-error');
+        title.textContent = '更新失败';
+        bar.style.width = '100%';
+        text.textContent = data.message || '请稍后再试';
+        return;
+      }
+      layer.classList.remove('is-error');
+      if (data.phase === 'downloading') {
+        var p = Math.max(0, Math.min(99, Number(data.percent) || 0));
+        title.textContent = '正在下载新版本';
+        bar.style.width = p + '%';
+        text.textContent = data.total ? ('已下载 ' + p + '% · ' + Math.round((Number(data.received) || 0) / 1024) + ' KB / ' + Math.round(data.total / 1024) + ' KB') : ('已下载 ' + Math.round((Number(data.received) || 0) / 1024) + ' KB');
+      } else if (data.phase === 'verifying') {
+        title.textContent = '正在校验更新包';
+        bar.style.width = '100%';
+        text.textContent = '校验文件完整性';
+      } else if (data.phase === 'applying') {
+        title.textContent = '正在更新程序';
+        bar.style.width = '100%';
+        text.textContent = '马上会自动重新打开';
+      } else if (data.phase === 'restarting') {
+        title.textContent = '更新完成';
+        bar.style.width = '100%';
+        text.textContent = '正在重新打开…';
+      }
+    });
+  }
+
+  setupUpdateProgress();
   state.data = load();
   if (state.data.demo) save();
   render();

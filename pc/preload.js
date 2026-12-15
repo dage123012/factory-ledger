@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('pcDesktop', {
   restoreBackup: function () { return ipcRenderer.invoke('pc:restore-backup'); },
   openBackup: function () { return ipcRenderer.invoke('pc:open-backup'); },
   checkUpdate: function () { return ipcRenderer.invoke('update:check'); },
+  onUpdateProgress: function (callback) { ipcRenderer.on('update:progress', function (_event, data) { callback(data); }); },
   chooseWatch: function () { return ipcRenderer.invoke('pc:choose-watch'); },
   getWatch: function () { return ipcRenderer.invoke('pc:get-watch'); },
   onIncoming: function (callback) { ipcRenderer.on('pc:incoming', function (_event, payload) { callback(payload); }); }
