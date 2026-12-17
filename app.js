@@ -366,12 +366,12 @@
     var materialHtml = state.data.materials.map(function (m) {
       var row = s.materials[m.id] || { in: 0, out: 0 };
       var q = row.in - row.out;
-      return '<div class="stock-item"><div><b>' + esc(m.name) + '</b><span>累计入库 ' + esc(num(row.in)) + ' · 退料 ' + esc(num(row.out)) + ' ' + esc(m.unit) + '</span></div><div class="stock-qty"><strong class="' + (q < 0 ? 'negative' : '') + '">' + esc(num(q)) + '</strong><span>' + esc(m.unit) + ' · 结存</span></div></div>';
+      return '<div class="stock-item"><div><b>' + esc(m.name) + '</b><span>累计入库 ' + esc(num(row.in)) + ' · 退料 ' + esc(num(row.out)) + ' ' + esc(m.unit) + '</span></div><div class="stock-qty"><strong class="' + (q < 0 ? 'negative' : '') + '">剩余 ' + esc(num(q)) + ' ' + esc(m.unit) + '</strong></div></div>';
     }).join('');
     var productHtml = state.data.products.map(function (p) {
       var row = s.products[p.id] || { in: 0, out: 0 };
       var q = row.in - row.out;
-      return '<div class="stock-item"><div><b>' + esc(p.name) + '</b><span>累计成品 ' + esc(num(row.in)) + ' · 出库 ' + esc(num(row.out)) + ' ' + esc(p.unit) + '</span></div><div class="stock-qty"><strong class="' + (q < 0 ? 'negative' : '') + '">' + esc(num(q)) + '</strong><span>' + esc(p.unit) + ' · 待出</span></div></div>';
+      return '<div class="stock-item"><div><b>' + esc(p.name) + '</b><span>累计成品 ' + esc(num(row.in)) + ' · 出库 ' + esc(num(row.out)) + ' ' + esc(p.unit) + '</span></div><div class="stock-qty"><strong class="' + (q < 0 ? 'negative' : '') + '">剩余 ' + esc(num(q)) + ' ' + esc(p.unit) + '</strong></div></div>';
     }).join('');
     var outMap = {};
     var outAll = {};
