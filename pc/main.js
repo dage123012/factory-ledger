@@ -7,6 +7,16 @@ const crypto = require('crypto');
 const updater = require('./updater');
 
 let win = null;
+let downloadHandlerInstalled = false;
+function uniqueDownloadPath(filename) {
+  var dir = app.getPath('downloads');
+  var ext = path.extname(filename);
+  var base = ext ? filename.slice(0, -ext.length) : filename;
+  var target = path.join(dir, filename);
+  var n = 2;
+  while (fs.existsSync(target)) { target = path.join(dir, base + ' (' + n + ')' + ext); n += 1; }
+  return target;
+}
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
 app.on('second-instance', function () {
@@ -238,7 +248,8 @@ function createWindow() {
     minWidth: 1080,
     minHeight: 680,
     title: '代加工账本',
-    backgroundColor: '#f3f5f7',
+    backgroundColor: '#e8f2ec',
+    icon: path.join(__dirname, '厂记.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -248,6 +259,15 @@ function createWindow() {
     }
   });
   Menu.setApplicationMenu(null);
+  if (!downloadHandlerInstalled) {
+    downloadHandlerInstalled = true;
+    win.webContents.session.on('will-download', function (event, item) {
+      try {
+        var filename = item.getFilename() || ('导出-' + Date.now() + '.bin');
+        item.setSavePath(uniqueDownloadPath(filename));
+      } catch (err) {}
+    });
+  }
   win.loadFile(path.join(__dirname, 'desktop.html'));
   win.webContents.on('before-input-event', function (event, input) {
     const key = String(input.key || '').toLowerCase();
@@ -290,6 +310,17 @@ ipcMain.handle('audit:open', function () {
 });
 
 ipcMain.handle('update:check', function () { return updater.checkForUpdates(win, true); });
+ipcMain.handle('export:pdf', async function () {
+  if (!win || win.isDestroyed()) return { ok: false, message: '窗口未打开' };
+  try {
+    var pdf = await win.webContents.printToPDF({ printBackground: true, landscape: true, pageSize: 'A4' });
+    var d = new Date();
+    var stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    var target = uniqueDownloadPath('代加工报表-' + stamp + '.pdf');
+    fs.writeFileSync(target, pdf);
+    return { ok: true, file: target };
+  } catch (err) { return { ok: false, message: String(err && err.message || err) }; }
+});
 
 ipcMain.handle('pc:backup', function (_event, data) {
   try { return { ok: true, file: writeBackup(data) }; }

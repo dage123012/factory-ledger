@@ -17,6 +17,7 @@
   <header class="topbar">
     <div class="top-row">
       <div class="brand"><span class="brand-mark">加</span><div><strong>代加工账本</strong><small id="today-label"></small></div></div>
+      <div class="top-title"><strong>代加工账本</strong><small>户外桌椅 · 经营总账</small></div>
       <div class="top-tools"><input type="month" id="month-picker" aria-label="账期"><button class="icon-btn" id="settings-btn" data-action="settings" aria-label="设置">⋯</button></div>
     </div>
     <div class="factory-row" id="factory-row"></div>
@@ -25,13 +26,64 @@
   <main id="main"></main>
 
   <nav class="bottom-nav" aria-label="主导航">
-    <div class="side-brand"><span class="side-mark">厂</span><div><b>厂记</b><small>代加工账本</small></div></div>
-    <button data-tab="home" class="active"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4v-9Z"/></svg><span>总览</span></button>
-    <button data-tab="workers"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 100-8 4 4 0 000 8Zm-7 8a7 7 0 0114 0H5Z"/></svg><span>员工</span></button>
-    <button data-tab="ledger"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5V4Zm3 4h8v2H8V8Zm0 4h8v2H8v-2Zm0 4h5v2H8v-2Z"/></svg><span>流水</span></button>
-    <button data-tab="stock"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4V5Zm4 4h8v2H8V9Zm0 4h5v2H8v-2Z"/></svg><span>库存</span></button>
-    <button data-tab="report"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5V4Zm3 4h8v2H8V8Zm0 4h8v2H8v-2Zm0 4h5v2H8v-2Z"/></svg><span>报表</span></button>
-    <div class="side-footer"><button class="side-update" data-action="check-update"><span>更</span>检查更新</button><span class="side-note">数据保存在本机</span></div>
+    <div class="side-brand"><span class="side-mark side-logo"><img src="厂记图标-256.png" alt=""></span><div><b>厂记</b><small>户外桌椅 · 代加工账本</small></div></div>
+    <div class="side-section-label">工作台</div>
+    <div class="nav-folder is-open" data-folder="home">
+      <button data-tab="home" class="active"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4v-9Z"/></svg><span>总览</span></button>
+      <button type="button" class="nav-toggle" data-nav-toggle="home" aria-label="展开或收起总览" aria-expanded="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="nav-subs">
+        <button type="button" class="nav-sub active" data-nav-sub="home-top">经营总览</button>
+        <button type="button" class="nav-sub" data-nav-sub="home-trend">流水走势</button>
+        <button type="button" class="nav-sub" data-nav-sub="home-expense">支出动态</button>
+      </div>
+    </div>
+    <div class="nav-folder" data-folder="workers">
+      <button data-tab="workers"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 100-8 4 4 0 000 8Zm-7 8a7 7 0 0114 0H5Z"/></svg><span>员工</span></button>
+      <button type="button" class="nav-toggle" data-nav-toggle="workers" aria-label="展开或收起员工" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="nav-subs">
+        <button type="button" class="nav-sub" data-nav-sub="workers-top">员工与工资</button>
+        <button type="button" class="nav-sub" data-nav-sub="workers-pay">工资发放</button>
+        <button type="button" class="nav-sub" data-nav-sub="workers-price">工序工价</button>
+        <button type="button" class="nav-sub" data-nav-sub="workers-daily">每天做了什么</button>
+      </div>
+    </div>
+    <div class="nav-folder" data-folder="ledger">
+      <button data-tab="ledger"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5V4Zm3 4h8v2H8V8Zm0 4h8v2H8v-2Zm0 4h5v2H8v-2Z"/></svg><span>流水</span></button>
+      <button type="button" class="nav-toggle" data-nav-toggle="ledger" aria-label="展开或收起流水" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="nav-subs">
+        <button type="button" class="nav-sub" data-nav-sub="ledger-all">全部流水</button>
+        <button type="button" class="nav-sub" data-nav-sub="ledger-in">入库</button>
+        <button type="button" class="nav-sub" data-nav-sub="ledger-finish">成品</button>
+        <button type="button" class="nav-sub" data-nav-sub="ledger-out">出库</button>
+        <button type="button" class="nav-sub" data-nav-sub="ledger-return">退料</button>
+        <button type="button" class="nav-sub" data-nav-sub="ledger-receipt">实收</button>
+        <button type="button" class="nav-sub" data-nav-sub="ledger-expense">支出</button>
+        <button type="button" class="nav-sub" data-nav-sub="ledger-work">记工</button>
+        <div class="nav-stock-summary" data-stock-summary></div>
+      </div>
+    </div>
+    <div class="nav-folder" data-folder="stock">
+      <button data-tab="stock"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4V5Zm4 4h8v2H8V9Zm0 4h5v2H8v-2Z"/></svg><span>库存</span></button>
+      <button type="button" class="nav-toggle" data-nav-toggle="stock" aria-label="展开或收起库存" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="nav-subs">
+        <button type="button" class="nav-sub" data-nav-sub="stock-top">库存总览</button>
+        <button type="button" class="nav-sub" data-nav-sub="stock-log">库存流水</button>
+        <button type="button" class="nav-sub" data-nav-sub="stock-in">入库一览</button>
+        <button type="button" class="nav-sub" data-nav-sub="stock-finish">成品销售与剩余</button>
+        <button type="button" class="nav-sub" data-nav-sub="stock-out">出库与剩余</button>
+      </div>
+    </div>
+    <div class="nav-folder" data-folder="report">
+      <button data-tab="report"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5V4Zm3 4h8v2H8V8Zm0 4h8v2H8v-2Zm0 4h5v2H8v-2Z"/></svg><span>报表</span></button>
+      <button type="button" class="nav-toggle" data-nav-toggle="report" aria-label="展开或收起报表" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="nav-subs">
+        <button type="button" class="nav-sub" data-nav-sub="report-top">经营汇总</button>
+        <button type="button" class="nav-sub" data-nav-sub="report-output">员工产出</button>
+        <button type="button" class="nav-sub" data-nav-sub="report-client">客户累计</button>
+        <button type="button" class="nav-sub" data-nav-sub="report-wage">工序工资明细</button>
+      </div>
+    </div>
+    <div class="side-footer"><button class="side-update" data-action="check-update"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.2-4.8L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.2 4.8L20 16"/><path d="M20 20v-4h-4"/></svg></span>检查更新</button><span class="side-note">数据保存在本机</span></div>
   </nav>
 
   <button class="fab" data-action="add" aria-label="新增记录">＋</button>

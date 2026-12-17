@@ -21,7 +21,7 @@
   var canEdit = true;
   var lockedFactoryId = '';
   var initialTab = window.__START_TAB === 'workers' ? 'workers' : 'home';
-  var state = { data: null, factoryId: lockedFactoryId || 'all', tab: initialTab, filter: 'all', yearMonth: thisMonth, masterOpen: false, masterTab: 'workers', workerName: '', workerDate: '', ledgerDate: '', ledgerSearch: '' };
+  var state = { data: null, factoryId: lockedFactoryId || 'all', tab: initialTab, filter: 'all', yearMonth: thisMonth, masterOpen: false, masterTab: 'workers', workerName: '', workerDate: '', ledgerDate: '', ledgerSearch: '', overviewType: 'materialIn', openFolder: 'home', subFocus: '' };
 
   function allowedFactories() {
     return isAdmin ? state.data.factories : state.data.factories.filter(function (f) { return f.id === lockedFactoryId; });
@@ -241,9 +241,35 @@
   function workWageTotal(r) {
     return (r.workItems || []).reduce(function (sum, w) { return sum + LedgerCore.workItemAmount(w); }, 0);
   }
+  function stockAfterMap() {
+    var map = {};
+    var balances = {};
+    var all = selectedRecords().map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) {
+      if (a.r.date !== b.r.date) return a.r.date < b.r.date ? -1 : 1;
+      var ca = a.r.createdAt || 0, cb = b.r.createdAt || 0;
+      return ca === cb ? a.i - b.i : ca - cb;
+    });
+    all.forEach(function (item) {
+      var r = item.r, q = Number(r.qty) || 0;
+      if (r.type === 'materialIn' || r.type === 'materialOut') {
+        var m = material(r.materialId); if (!m) return;
+        var key = 'm:' + r.materialId;
+        balances[key] = (Number(balances[key]) || 0) + (r.type === 'materialIn' ? q : -q);
+        map[r.id] = { qty: balances[key], unit: m.unit };
+      } else if (r.type === 'finishedIn' || r.type === 'out') {
+        var p = product(r.productId); if (!p) return;
+        var pk = 'p:' + r.productId;
+        balances[pk] = (Number(balances[pk]) || 0) + (r.type === 'finishedIn' ? q : -q);
+        map[r.id] = { qty: balances[pk], unit: p.unit };
+      }
+    });
+    return map;
+  }
   function recordSub(r) {
     var bits = [];
     bits.push(factoryName(r.factoryId));
+    var after = window.__stockAfter && window.__stockAfter[r.id];
+    if (after) bits.push('库存剩余 ' + num(after.qty) + ' ' + after.unit);
     if (r.type === 'finishedIn' && workWageTotal(r) > 0) bits.push('工序工资 ' + money(workWageTotal(r)));
     if (r.note) bits.push(r.note);
     return bits.join(' · ');
@@ -282,10 +308,266 @@
     $('#today-label').textContent = now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }) + ' · ' + (state.factoryId === 'all' ? '四个厂合计' : factoryName(state.factoryId));
   }
 
+  function renderNavStockSummary() {
+    if (!state.data) return;
+    var boxes = document.querySelectorAll('[data-stock-summary]');
+    if (!boxes.length) return;
+    var stock = stockData();
+    var rows = '';
+    state.data.materials.forEach(function (m) {
+      var row = stock.materials[m.id] || { in: 0, out: 0 };
+      var q = (Number(row.in) || 0) - (Number(row.out) || 0);
+      if (q !== 0) rows += '<div class="nav-stock-row' + (q < 0 ? ' negative' : '') + '"><span>' + esc(m.name) + '</span><b>' + esc(num(q)) + ' ' + esc(m.unit) + '</b></div>';
+    });
+    state.data.products.forEach(function (p) {
+      var row = stock.products[p.id] || { in: 0, out: 0 };
+      var q = (Number(row.in) || 0) - (Number(row.out) || 0);
+      if (q !== 0) rows += '<div class="nav-stock-row' + (q < 0 ? ' negative' : '') + '"><span>' + esc(p.name) + '</span><b>' + esc(num(q)) + ' ' + esc(p.unit) + '</b></div>';
+    });
+    var html = '<div class="nav-stock-head">仓库剩余</div>' + (rows || '<div class="nav-stock-row"><span>暂无库存</span><b></b></div>');
+    boxes.forEach(function (box) { box.innerHTML = html; });
+  }
   function nav() {
-    document.querySelectorAll('.bottom-nav [data-tab]').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === state.tab); });
+    renderNavStockSummary();
+    var activeTab = state.tab === 'overview' ? 'stock' : state.tab;
+    document.querySelectorAll('.bottom-nav [data-tab]').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === activeTab); });
+    var sub = '';
+    if (state.tab === 'ledger') {
+      var ledgerSubs = { all: 'ledger-all', materialIn: 'ledger-in', finishedIn: 'ledger-finish', out: 'ledger-out', materialOut: 'ledger-return', receipt: 'ledger-receipt', expense: 'ledger-expense', work: 'ledger-work' };
+      sub = ledgerSubs[state.filter] || 'ledger-all';
+    } else if (state.tab === 'overview') {
+      sub = { materialIn: 'stock-in', finishedIn: 'stock-finish', out: 'stock-out' }[state.overviewType] || '';
+    } else if (state.tab === 'stock') {
+      sub = state.subFocus === 'stock-log' ? 'stock-log' : 'stock-top';
+    } else if (state.tab === 'home') {
+      sub = state.subFocus && state.subFocus.indexOf('home-') === 0 ? state.subFocus : 'home-top';
+    } else if (state.tab === 'workers') {
+      sub = state.subFocus && state.subFocus.indexOf('workers-') === 0 ? state.subFocus : 'workers-top';
+    } else if (state.tab === 'report') {
+      sub = state.subFocus && state.subFocus.indexOf('report-') === 0 ? state.subFocus : 'report-top';
+    }
+    document.querySelectorAll('.nav-sub').forEach(function (b) { b.classList.toggle('active', b.dataset.navSub === sub); });
+    document.querySelectorAll('.nav-folder').forEach(function (folder) {
+      var open = folder.dataset.folder === state.openFolder;
+      folder.classList.toggle('is-open', open);
+      var toggle = folder.querySelector('.nav-toggle');
+      if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+  function scrollToPanelHeading(text) {
+    setTimeout(function () {
+      var heads = document.querySelectorAll('#main h2');
+      for (var i = 0; i < heads.length; i++) {
+        if (heads[i].textContent.indexOf(text) >= 0) {
+          var panel = heads[i].closest('.panel') || heads[i];
+          var top = panel.getBoundingClientRect().top + window.pageYOffset - 82;
+          window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+          return;
+        }
+      }
+    }, 50);
+  }
+  function runNavSub(action) {
+    var folder = action.split('-')[0];
+    state.openFolder = folder;
+    state.subFocus = action;
+    var tops = { 'home-top': 'home', 'workers-top': 'workers', 'stock-top': 'stock', 'report-top': 'report' };
+    if (tops[action]) { state.tab = tops[action]; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    var headings = { 'home-trend': ['home', '流水走势'], 'home-expense': ['home', '支出动态'], 'workers-pay': ['workers', '工资发放'], 'workers-price': ['workers', '工序工价'], 'workers-daily': ['workers', '每天做了什么'], 'stock-log': ['stock', '库存流水'], 'report-output': ['report', '员工产出'], 'report-client': ['report', '客户累计'], 'report-wage': ['report', '工序工资明细'] };
+    if (headings[action]) { state.tab = headings[action][0]; render(); scrollToPanelHeading(headings[action][1]); return; }
+    var ledgerFilters = { 'ledger-all': 'all', 'ledger-in': 'materialIn', 'ledger-finish': 'finishedIn', 'ledger-out': 'out', 'ledger-return': 'materialOut', 'ledger-receipt': 'receipt', 'ledger-expense': 'expense', 'ledger-work': 'work' };
+    if (Object.prototype.hasOwnProperty.call(ledgerFilters, action)) { state.tab = 'ledger'; state.filter = ledgerFilters[action]; state.ledgerDate = ''; state.ledgerSearch = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    var overviews = { 'stock-in': 'materialIn', 'stock-finish': 'finishedIn', 'stock-out': 'out' };
+    if (overviews[action]) { state.tab = 'overview'; state.overviewType = overviews[action]; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   }
 
+
+  function renderTrendChart() {
+    window.__trendData = null;
+    var parts = String(state.yearMonth).split('-');
+    var year = Number(parts[0]), month = Number(parts[1]);
+    var days = new Date(year, month, 0).getDate();
+    var records = monthRecords(selectedRecords());
+    var names = ['出库应收', '客户实收', '其他支出', '工资'];
+    var colors = ['#1f7a5c', '#2f73b7', '#d9773f', '#8b5fbf'];
+    var values = names.map(function () { var a = []; for (var i = 0; i <= days; i++) a.push(0); return a; });
+    records.forEach(function (r) {
+      var d = Number(String(r.date || '').slice(8, 10));
+      if (!(d >= 1 && d <= days)) return;
+      if (r.type === 'out') values[0][d] += outValue(r);
+      else if (r.type === 'receipt') values[1][d] += Number(r.amount) || 0;
+      else if (r.type === 'expense') values[2][d] += Number(r.amount) || 0;
+    });
+    LedgerCore.wageEntries(records).forEach(function (w) {
+      var d = Number(String(w.date || '').slice(8, 10));
+      if (d >= 1 && d <= days) values[3][d] += Number(w.amount) || 0;
+    });
+    var stockByDay = {};
+    var stockMats = {}, stockProds = {};
+    function applyStockMovements(r) {
+      var q = Number(r.qty) || 0;
+      if (r.type === 'materialIn') stockMats[r.materialId] = (Number(stockMats[r.materialId]) || 0) + q;
+      else if (r.type === 'materialOut') stockMats[r.materialId] = (Number(stockMats[r.materialId]) || 0) - q;
+      else if (r.type === 'finishedIn') stockProds[r.productId] = (Number(stockProds[r.productId]) || 0) + q;
+      else if (r.type === 'out') stockProds[r.productId] = (Number(stockProds[r.productId]) || 0) - q;
+    }
+    var firstDay = state.yearMonth + '-01';
+    selectedRecords().forEach(function (r) { if (String(r.date || '') < firstDay) applyStockMovements(r); });
+    var movementsByDay = {};
+    records.forEach(function (r) { var d = Number(String(r.date || '').slice(8, 10)); if (d >= 1 && d <= days) { if (!movementsByDay[d]) movementsByDay[d] = []; movementsByDay[d].push(r); } });
+    for (var sd = 1; sd <= days; sd++) {
+      (movementsByDay[sd] || []).forEach(applyStockMovements);
+      var snap = [];
+      state.data.materials.forEach(function (m) { var q = Number(stockMats[m.id]) || 0; if (q !== 0) snap.push({ kind: '原料', name: m.name, qty: q, unit: m.unit }); });
+      state.data.products.forEach(function (p) { var q = Number(stockProds[p.id]) || 0; if (q !== 0) snap.push({ kind: '成品', name: p.name, qty: q, unit: p.unit }); });
+      stockByDay[sd] = snap;
+    }
+    var rawMax = 0;
+    values.forEach(function (a) { a.forEach(function (v) { if (v > rawMax) rawMax = v; }); });
+    if (!(rawMax > 0)) return '<div class="panel trend-panel"><div class="panel-head"><div><h2>' + esc(monthLabel()) + ' 流水走势</h2><p>每天金额 · 同一坐标对比</p></div></div><div class="empty" style="padding:26px">本月还没有可画图的金额流水</div></div>';
+    var step = Math.pow(10, Math.floor(Math.log(rawMax / 4) / Math.LN10));
+    var niceStep = step * Math.ceil((rawMax / 4) / step);
+    var yMax = niceStep * 4;
+    var W = 1000, H = 300, L = 74, R = 18, T = 16, B = 42;
+    var pw = W - L - R, ph = H - T - B;
+    function x(d) { return L + pw * (d - 1) / Math.max(1, days - 1); }
+    function y(v) { return T + ph - ph * v / yMax; }
+    function axisMoney(v) { if (v >= 10000) return (v / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + '万'; return Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 0 }); }
+    var svg = '<svg class="trend-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="本月流水金额走势">';
+    for (var g = 0; g <= 4; g++) {
+      var gy = y(niceStep * g);
+      svg += '<line x1="' + L + '" y1="' + gy + '" x2="' + (W - R) + '" y2="' + gy + '" stroke="#e3e9ee" stroke-width="1"/>';
+      svg += '<text x="' + (L - 10) + '" y="' + (gy + 4) + '" text-anchor="end" font-size="11" fill="#77858f">' + esc(axisMoney(niceStep * g)) + '</text>';
+    }
+    svg += '<line x1="' + L + '" y1="' + (T + ph) + '" x2="' + (W - R) + '" y2="' + (T + ph) + '" stroke="#b9c5ce" stroke-width="1.2"/>';
+    var ticks = [1, 5, 10, 15, 20, 25, days].filter(function (v, i, a) { return v <= days && a.indexOf(v) === i; });
+    ticks.forEach(function (d) {
+      svg += '<line x1="' + x(d) + '" y1="' + (T + ph) + '" x2="' + x(d) + '" y2="' + (T + ph + 4) + '" stroke="#b9c5ce" stroke-width="1"/>';
+      svg += '<text x="' + x(d) + '" y="' + (H - 14) + '" text-anchor="middle" font-size="11" fill="#77858f">' + d + '日</text>';
+    });
+    values.forEach(function (arr, si) {
+      var pts = [];
+      for (var d = 1; d <= days; d++) pts.push({ x: x(d), y: y(arr[d]) });
+      var path = 'M ' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1);
+      for (var i = 1; i < pts.length; i++) {
+        var prev = pts[i - 1], cur = pts[i];
+        var midX = ((prev.x + cur.x) / 2).toFixed(1);
+        path += ' C ' + midX + ' ' + prev.y.toFixed(1) + ', ' + midX + ' ' + cur.y.toFixed(1) + ', ' + cur.x.toFixed(1) + ' ' + cur.y.toFixed(1);
+      }
+      svg += '<path d="' + path + '" fill="none" stroke="' + colors[si] + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>';
+      for (var d = 1; d <= days; d++) {
+        if (arr[d] > 0) svg += '<circle cx="' + x(d).toFixed(1) + '" cy="' + y(arr[d]).toFixed(1) + '" r="3" fill="' + colors[si] + '"><title>' + esc(names[si] + ' · ' + (month < 10 ? '0' : '') + month + '-' + (d < 10 ? '0' : '') + d + ' · ' + money(arr[d])) + '</title></circle>';
+      }
+    });
+    svg += '<line x1="' + L + '" y1="' + T + '" x2="' + L + '" y2="' + (T + ph) + '" stroke="#b9c5ce" stroke-width="1.2"/>';
+    svg += '</svg>';
+    var total = names.map(function (name, si) { return '<span class="trend-legend-item"><i style="background:' + colors[si] + '"></i>' + esc(name) + ' <b>' + esc(money(values[si].reduce(function (s, v) { return s + v; }, 0))) + '</b></span>'; }).join('');
+    window.__trendData = { days: days, names: names, colors: colors, values: values, stockByDay: stockByDay, yMax: yMax, W: W, H: H, L: L, R: R, T: T, B: B, pw: pw, ph: ph, month: month, year: year };
+    return '<div class="panel trend-panel"><div class="panel-head"><div><h2>' + esc(monthLabel()) + ' 流水走势</h2><p>每天金额 · 四种项目同轴对比（元）</p></div></div><div class="trend-legend">' + total + '</div><div class="trend-chart">' + svg + '</div></div>';
+  }
+
+  function renderExpenseStats() {
+    var all = selectedRecords();
+    var m = calc(monthRecords(all));
+    var total = Number(m.expense) || 0;
+    var colors = ['#3f6fdc', '#e96e4a', '#e8a31f', '#2c9d8b', '#8a6bcf', '#96a3b1'];
+    var cats = [];
+    if ((Number(m.wage) || 0) > 0) cats.push({ name: '工资', amount: Number(m.wage) || 0 });
+    Object.keys(m.categories || {}).forEach(function (k) {
+      var v = Number(m.categories[k]) || 0;
+      if (v > 0) cats.push({ name: k, amount: v });
+    });
+    cats.sort(function (a, b) { return b.amount - a.amount; });
+    cats.forEach(function (c, i) { c.color = colors[i % colors.length]; });
+    var radius = 62;
+    var circumference = 2 * Math.PI * radius;
+    var offset = 0;
+    var segments = '';
+    cats.forEach(function (c) {
+      var len = total > 0 ? c.amount / total * circumference : 0;
+      var draw = Math.max(0, len - 2);
+      segments += '<circle cx="90" cy="90" r="' + radius + '" fill="none" stroke="' + c.color + '" stroke-width="25" stroke-dasharray="' + draw.toFixed(2) + ' ' + (circumference - draw).toFixed(2) + '" stroke-dashoffset="' + (-offset).toFixed(2) + '"><title>' + esc(c.name + ' ' + money(c.amount)) + '</title></circle>';
+      offset += len;
+    });
+    var donut = '<svg class="expense-donut-svg" viewBox="0 0 180 180" role="img" aria-label="支出分类占比"><circle cx="90" cy="90" r="' + radius + '" fill="none" stroke="#edf1f3" stroke-width="25"/><g transform="rotate(-90 90 90)">' + segments + '</g></svg>' +
+      '<div class="expense-donut-center"><b>' + esc(money(total)) + '</b><span>' + cats.length + ' 个分类</span></div>';
+    var rows = cats.map(function (c) {
+      var percent = total > 0 ? (c.amount / total * 100).toFixed(1) + '%' : '0%';
+      return '<div class="expense-donut-row"><i style="background:' + c.color + '"></i><span>' + esc(c.name) + '</span><b>' + esc(money(c.amount)) + '</b><em>' + percent + '</em></div>';
+    }).join('');
+    return '<div class="panel expense-composition-panel"><div class="expense-composition-head"><h2>支出构成</h2><span>按分类</span></div><div class="expense-composition"><div class="expense-donut-wrap">' + donut + '</div><div class="expense-donut-legend">' + (rows || '<div class="expense-donut-empty">本月还没有支出</div>') + '</div></div></div>';
+  }
+  function bindTrendHover() {
+    var wrap = document.querySelector('.trend-chart');
+    var svg = wrap && wrap.querySelector('.trend-svg');
+    var data = window.__trendData;
+    if (!wrap || !svg || !data) return;
+    var tip = document.createElement('div');
+    tip.className = 'trend-tip';
+    tip.style.display = 'none';
+    wrap.appendChild(tip);
+    var ns = 'http://www.w3.org/2000/svg';
+    var guide = document.createElementNS(ns, 'line');
+    guide.setAttribute('class', 'trend-guide');
+    guide.style.display = 'none';
+    svg.appendChild(guide);
+    var dots = data.values.map(function (arr, si) {
+      var c = document.createElementNS(ns, 'circle');
+      c.setAttribute('r', '4.5');
+      c.setAttribute('fill', data.colors[si]);
+      c.setAttribute('stroke', '#fff');
+      c.setAttribute('stroke-width', '1.5');
+      c.style.display = 'none';
+      svg.appendChild(c);
+      return c;
+    });
+    function hide() { tip.style.display = 'none'; guide.style.display = 'none'; dots.forEach(function (d) { d.style.display = 'none'; }); }
+    function move(event) {
+      var rect = svg.getBoundingClientRect();
+      if (!rect.width) return;
+      var xSvg = (event.clientX - rect.left) / rect.width * data.W;
+      var day = Math.round((xSvg - data.L) / data.pw * (data.days - 1) + 1);
+      if (day < 1) day = 1;
+      if (day > data.days) day = data.days;
+      var gx = data.L + data.pw * (day - 1) / Math.max(1, data.days - 1);
+      guide.setAttribute('x1', gx); guide.setAttribute('x2', gx);
+      guide.setAttribute('y1', data.T); guide.setAttribute('y2', data.T + data.ph);
+      guide.style.display = '';
+      var rows = '';
+      data.values.forEach(function (arr, si) {
+        var val = Number(arr[day]) || 0;
+        var gy = data.T + data.ph - data.ph * val / data.yMax;
+        dots[si].setAttribute('cx', gx); dots[si].setAttribute('cy', gy);
+        dots[si].style.display = '';
+        rows += '<div class="trend-tip-row"><i style="background:' + data.colors[si] + '"></i><span>' + esc(data.names[si]) + '</span><b>' + esc(money(val)) + '</b></div>';
+      });
+      var snap = data.stockByDay[day] || [];
+      rows += '<div class="trend-tip-stock-head">仓库剩余</div>';
+      if (snap.length) {
+        snap.forEach(function (item) { rows += '<div class="trend-tip-stock"><span>' + esc(item.kind + ' · ' + item.name) + '</span><b>' + esc(num(item.qty)) + ' ' + esc(item.unit) + '</b></div>'; });
+      } else {
+        rows += '<div class="trend-tip-stock"><span>暂无库存</span><b></b></div>';
+      }
+      tip.innerHTML = '<div class="trend-tip-date">' + esc(data.year + '-' + pad(data.month) + '-' + pad(day)) + '</div>' + rows;
+      tip.style.display = '';
+      var wrapRect = wrap.getBoundingClientRect();
+      var pixelX = (rect.left - wrapRect.left) + gx / data.W * rect.width;
+      var left = pixelX + 14;
+      if (left + tip.offsetWidth > wrap.clientWidth - 8) left = pixelX - tip.offsetWidth - 14;
+      if (left < 8) left = 8;
+      tip.style.left = left + 'px';
+      tip.style.top = '10px';
+    }
+    wrap.addEventListener('mousemove', move);
+    wrap.addEventListener('mouseleave', hide);
+  }
+  function quickActionIcon(kind) {
+    var svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+    if (kind === 'in') return svg + '<path d="M12 3v11"/><path d="m8 10 4 4 4-4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>';
+    if (kind === 'finish') return svg + '<path d="M6 10V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4"/><rect x="4" y="10" width="16" height="6" rx="1.5"/><path d="M7 16v4M17 16v4"/></svg>';
+    if (kind === 'out') return svg + '<path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/><path d="M12 15V4"/><path d="m8 8 4-4 4 4"/></svg>';
+    return svg + '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.6-4 3.3-6 7-6s6.4 2 7 6"/></svg>';
+  }
   function renderHome() {
     var all = selectedRecords();
     var m = calc(monthRecords(all));
@@ -297,10 +579,10 @@
       '<p class="hero-formula">应收 ' + esc(money(m.receivable)) + ' − 支出 ' + esc(money(m.expense)) + '（其中工资 ' + esc(money(m.wage)) + '）</p>' +
       '<div class="hero-sub"><div class="unpaid"><span>客户还欠</span><b>' + esc(money(outstanding.unpaid)) + '</b></div><div><span>现金结余</span><b class="' + (cash < 0 ? 'negative' : '') + '">' + esc(money(cash)) + '</b></div></div></section>';
     html += '<div class="quick-actions">' +
-      '<button class="quick-in" data-add-type="materialIn"><span>入</span><b>入库</b><small>客户来料</small></button>' +
-      '<button class="quick-finish" data-add-type="finishedIn"><span>成</span><b>成品</b><small>加工完成</small></button>' +
-      '<button class="quick-out" data-add-type="out"><span>出</span><b>出库</b><small>交给客户</small></button>' +
-      '<button class="quick-worker" data-tab="workers"><span>人</span><b>员工</b><small>工序 / 工资</small></button>' +
+      '<button class="quick-in" data-home-type="materialIn"><span>' + quickActionIcon('in') + '</span><b>入库</b><small>客户来料</small></button>' +
+      '<button class="quick-finish" data-home-type="finishedIn"><span>' + quickActionIcon('finish') + '</span><b>成品</b><small>加工完成</small></button>' +
+      '<button class="quick-out" data-home-type="out"><span>' + quickActionIcon('out') + '</span><b>出库</b><small>交给客户</small></button>' +
+      '<button class="quick-worker" data-tab="workers"><span>' + quickActionIcon('worker') + '</span><b>员工</b><small>工序 / 工资</small></button>' +
       '</div>';
     html += '<div class="section-head"><h2>四个厂赚了多少</h2><span>' + esc(monthLabel()) + ' / 未收</span></div><div class="factory-cards">';
     allowedFactories().forEach(function (f, factoryIndex) {
@@ -310,9 +592,12 @@
         '<span class="factory-card-row">本期应收 <strong>' + esc(money(s.month.receivable)) + '</strong></span></button>';
     });
     html += '</div>';
+    html += renderTrendChart();
+    html += renderExpenseStats();
     var recent = monthRecords(all).sort(function (a, b) { return a.date === b.date ? (b.createdAt || 0) - (a.createdAt || 0) : (a.date < b.date ? 1 : -1); }).slice(0, 5);
     html += '<div class="section-head"><h2>最近流水</h2><span>只记加工账</span></div><div class="recent-list">' + (recent.length ? recent.map(recordCard).join('') : '<div class="empty">还没有流水<br>点右下角 + 开始记第一笔</div>') + '</div>';
     $('#main').innerHTML = html;
+    bindTrendHover();
   }
 
   function renderLedger() {
@@ -353,6 +638,71 @@
     $('#main').innerHTML = html;
   }
 
+
+  function renderOverview() {
+    var type = ['materialIn', 'finishedIn', 'out'].indexOf(state.overviewType) >= 0 ? state.overviewType : 'materialIn';
+    var meta = { materialIn: { title: '入库一览', add: '入库', sub: '客户来料' }, finishedIn: { title: '成品一览', add: '成品', sub: '加工完成入库' }, out: { title: '出库一览', add: '出库', sub: '交给客户' } }[type];
+    var recs = monthRecords(selectedRecords()).filter(function (r) { return r.type === type; });
+    recs.sort(function (a, b) { return a.date === b.date ? (b.createdAt || 0) - (a.createdAt || 0) : (a.date < b.date ? 1 : -1); });
+    var head = '', rows = '', total = '';
+    if (type === 'materialIn') {
+      var materialSnapshots = {};
+      var materialBalance = {};
+      selectedRecords().slice().sort(function (a, b) { return a.date === b.date ? (a.createdAt || 0) - (b.createdAt || 0) : (a.date < b.date ? -1 : 1); }).forEach(function (r) {
+        if (r.type !== 'materialIn' && r.type !== 'materialOut') return;
+        var q = Number(r.qty) || 0;
+        if (r.type === 'materialIn') {
+          var before = Number(materialBalance[r.materialId]) || 0;
+          materialBalance[r.materialId] = before + q;
+          materialSnapshots[r.id] = { before: before, qty: q, after: materialBalance[r.materialId] };
+        } else {
+          materialBalance[r.materialId] = (Number(materialBalance[r.materialId]) || 0) - q;
+        }
+      });
+      head = '<th>日期</th><th>工厂</th><th>原料</th><th class="num">原先库存</th><th class="num">本次进来</th><th class="num">进来后剩余</th><th>客户</th><th>备注</th>';
+      rows = recs.map(function (r) {
+        var m = material(r.materialId);
+        var snap = materialSnapshots[r.id] || { before: 0, qty: Number(r.qty) || 0, after: Number(r.qty) || 0 };
+        var unit = m ? m.unit : '';
+        return '<tr><td>' + esc(r.date) + '</td><td>' + esc(factoryName(r.factoryId)) + '</td><td>' + esc(m ? m.name : '未知原料') + '</td><td class="num">' + esc(num(snap.before)) + ' ' + esc(unit) + '</td><td class="num">+ ' + esc(num(snap.qty)) + ' ' + esc(unit) + '</td><td class="num"><b>' + esc(num(snap.after)) + ' ' + esc(unit) + '</b></td><td>' + esc(r.client || state.data.client || '客户') + '</td><td>' + esc(r.note || '—') + '</td></tr>';
+      }).join('');
+    } else if (type === 'finishedIn') {
+      head = '<th>日期</th><th>工厂</th><th>成品</th><th class="num">数量</th><th>工序 / 工人</th><th>备注</th>';
+      rows = recs.map(function (r) {
+        var p = product(r.productId);
+        var work = (r.workItems || []).map(function (w) { return (w.worker || '') + ' · ' + (w.processName || (processDef(w.processId) || {}).name || '工序') + ' ' + num(w.qty) + ' 件'; }).join('；');
+        return '<tr><td>' + esc(r.date) + '</td><td>' + esc(factoryName(r.factoryId)) + '</td><td>' + esc(p ? p.name : '未知成品') + '</td><td class="num">' + esc(num(r.qty)) + ' ' + esc(p ? p.unit : '') + '</td><td>' + esc(work || '—') + '</td><td>' + esc(r.note || '—') + '</td></tr>';
+      }).join('');
+    } else {
+      head = '<th>日期</th><th>工厂</th><th>成品</th><th class="num">本次出库</th><th class="num">单价</th><th class="num">应收金额</th><th>客户</th><th>备注</th>';
+      var sum = 0;
+      rows = recs.map(function (r) {
+        var p = product(r.productId);
+        var amount = outValue(r);
+        sum += amount;
+        return '<tr><td>' + esc(r.date) + '</td><td>' + esc(factoryName(r.factoryId)) + '</td><td>' + esc(p ? p.name : '未知成品') + '</td><td class="num">' + esc(num(r.qty)) + ' ' + esc(p ? p.unit : '') + '</td><td class="num">' + esc(money(r.price || productPrice(r.productId))) + '</td><td class="num">' + esc(money(amount)) + '</td><td>' + esc(r.client || state.data.client || '客户') + '</td><td>' + esc(r.note || '—') + '</td></tr>';
+      }).join('');
+      total = '<tr><td colspan="5"><b>合计</b></td><td class="num"><b>' + esc(money(sum)) + '</b></td><td colspan="2"></td></tr>';
+    }
+    var table = recs.length ? '<div class="table-wrap"><table><thead><tr>' + head + '</tr></thead><tbody>' + rows + total + '</tbody></table></div>' : '<div class="empty">' + esc(monthLabel()) + ' 还没有' + esc(meta.sub) + '记录</div>';
+    var stockSummary = '';
+    if (type === 'finishedIn' || type === 'out') {
+      var stock = stockData();
+      var stockRows = state.data.products.map(function (p) {
+        var row = stock.products[p.id] || { in: 0, out: 0 };
+        var remain = row.in - row.out;
+        return '<tr><td>' + esc(p.name) + '</td><td class="num">' + esc(num(row.in)) + ' ' + esc(p.unit) + '</td><td class="num">' + esc(num(row.out)) + ' ' + esc(p.unit) + '</td><td class="num ' + (remain < 0 ? 'negative' : '') + '">' + esc(num(remain)) + ' ' + esc(p.unit) + '</td></tr>';
+      }).join('');
+      var summaryTitle = type === 'out' ? '已经出了多少、还剩余多少' : '成品销售与剩余';
+      var firstHead = type === 'out' ? '累计入库' : '累计成品';
+      var outHead = type === 'out' ? '已经出了' : '已销售 / 出库';
+      stockSummary = '<div class="panel overview-stock-panel"><div class="panel-head"><div><h2>' + summaryTitle + '</h2><p>累计数量 · 不限月份</p></div></div><div class="table-wrap"><table><thead><tr><th>成品</th><th class="num">' + firstHead + '</th><th class="num">' + outHead + '</th><th class="num">还剩余</th></tr></thead><tbody>' + (stockRows || '<tr><td colspan="4" class="empty">还没有成品</td></tr>') + '</tbody></table></div></div>';
+    }
+    $('#main').innerHTML = '<div class="overview-actions"><button class="add-mini" data-tab="home">← 返回首页</button><button class="primary-btn" data-add-type="' + type + '">＋ 记' + esc(meta.add) + '</button></div>' +
+      '<div class="page-title"><h1>' + esc(meta.title) + '</h1><span>' + esc(monthLabel()) + ' · ' + recs.length + ' 笔</span></div>' + stockSummary +
+      '<div class="panel overview-panel"><div class="panel-head"><div><h2>' + esc(monthLabel()) + ' ' + esc(meta.title) + '</h2><p>' + esc(meta.sub) + '</p></div></div>' + table + '</div>';
+  }
+
   function renderStock() {
     var all = selectedRecords();
     var s = stockData();
@@ -373,6 +723,15 @@
       var q = row.in - row.out;
       return '<div class="stock-item"><div><b>' + esc(p.name) + '</b><span>累计成品 ' + esc(num(row.in)) + ' · 出库 ' + esc(num(row.out)) + ' ' + esc(p.unit) + '</span></div><div class="stock-qty"><strong class="' + (q < 0 ? 'negative' : '') + '">剩余 ' + esc(num(q)) + ' ' + esc(p.unit) + '</strong></div></div>';
     }).join('');
+    var moveMap = { materialIn: '入库', materialOut: '退料', finishedIn: '成品', out: '出库' };
+    var moves = all.filter(function (r) { return moveMap[r.type]; }).slice().sort(function (a, b) { return a.date === b.date ? (b.createdAt || 0) - (a.createdAt || 0) : (a.date < b.date ? 1 : -1); }).slice(0, 100);
+    var moveRows = moves.map(function (r) {
+      var isMaterial = r.type === 'materialIn' || r.type === 'materialOut';
+      var item = isMaterial ? material(r.materialId) : product(r.productId);
+      var unit = item ? item.unit : '';
+      return '<tr><td>' + esc(r.date) + '</td><td>' + esc(moveMap[r.type]) + '</td><td>' + esc(factoryName(r.factoryId)) + '</td><td>' + esc(item ? item.name : (isMaterial ? '未知原料' : '未知成品')) + '</td><td class="num">' + esc(num(r.qty)) + ' ' + esc(unit) + '</td><td>' + esc(r.note || '—') + '</td></tr>';
+    }).join('');
+    var movePanel = '<div class="panel" style="margin-top:14px"><div class="panel-head"><div><h2>库存流水</h2><p>入库 · 退料 · 成品 · 出库，最近 100 笔</p></div></div><div class="table-wrap"><table><thead><tr><th>日期</th><th>类型</th><th>工厂</th><th>物品</th><th class="num">数量</th><th>备注</th></tr></thead><tbody>' + (moveRows || '<tr><td colspan="6" class="empty">还没有库存流水</td></tr>') + '</tbody></table></div></div>';
     var outMap = {};
     var outAll = {};
     all.forEach(function (r) {
@@ -389,7 +748,7 @@
       '<div class="mini-grid" style="margin-bottom:14px"><div class="mini"><span>入库 · 本期</span><b>' + esc(materialInCount) + ' 笔</b></div><div class="mini"><span>成品 · 本期</span><b>' + esc(finishedInCount) + ' 笔</b></div><div class="mini gold"><span>出库 · 本期</span><b>' + esc(outCount) + ' 笔</b></div></div>' +
       '<div class="stock-group"><h2>入库 <small>客户来料结存</small></h2>' + (materialHtml || '<div class="empty">还没有入库，点右下角 + 记一笔</div>') + '</div>' +
       '<div class="stock-group"><h2>成品 <small>加工完成，等出库</small></h2>' + (productHtml || '<div class="empty">还没有成品，点右下角 + 记一笔</div>') + '</div>' +
-      '<div class="stock-group"><h2>出库 <small>本期交给客户</small></h2>' + (outHtml || '<div class="empty">还没有出库记录</div>') + '</div>';
+      '<div class="stock-group"><h2>出库 <small>本期交给客户</small></h2>' + (outHtml || '<div class="empty">还没有出库记录</div>') + '</div>' + movePanel;
   }
 
   function renderReport() {
@@ -427,27 +786,27 @@
     var summaryMap = {};
     var processMap = {};
     workDetail.forEach(function (w) {
-      var key = w.worker + '|' + w.processName;
-      if (!summaryMap[key]) summaryMap[key] = { worker: w.worker, processName: w.processName, qty: 0, amount: 0 };
+      var key = w.worker + '|' + w.productId + '|' + w.processName;
+      if (!summaryMap[key]) summaryMap[key] = { worker: w.worker, productId: w.productId, productName: (product(w.productId) || {}).name || '未知成品', processName: w.processName, qty: 0, amount: 0 };
       summaryMap[key].qty += Number(w.qty) || 0;
       summaryMap[key].amount += Number(w.amount) || 0;
       if (!processMap[w.processName]) processMap[w.processName] = { processName: w.processName, qty: 0, amount: 0 };
       processMap[w.processName].qty += Number(w.qty) || 0;
       processMap[w.processName].amount += Number(w.amount) || 0;
     });
-    var summaryList = Object.keys(summaryMap).map(function (k) { return summaryMap[k]; }).sort(function (a, b) { return a.worker === b.worker ? a.processName.localeCompare(b.processName, 'zh-CN') : a.worker.localeCompare(b.worker, 'zh-CN'); });
+    var summaryList = Object.keys(summaryMap).map(function (k) { return summaryMap[k]; }).sort(function (a, b) { if (a.worker !== b.worker) return a.worker.localeCompare(b.worker, 'zh-CN'); if (a.productName !== b.productName) return a.productName.localeCompare(b.productName, 'zh-CN'); return a.processName.localeCompare(b.processName, 'zh-CN'); });
     var processList = Object.keys(processMap).map(function (k) { return processMap[k]; }).sort(function (a, b) { return b.qty - a.qty; });
     var summaryTotalQty = summaryList.reduce(function (s, x) { return s + x.qty; }, 0);
-    var summaryRows = summaryList.map(function (x) { return '<tr><td>' + esc(x.worker) + '</td><td>' + esc(x.processName) + '</td><td class="num">' + esc(num(x.qty)) + '</td><td class="num">' + esc(money(x.amount)) + '</td></tr>'; }).join('');
+    var summaryRows = summaryList.map(function (x) { return '<tr><td>' + esc(x.worker) + '</td><td>' + esc(x.productName) + '</td><td>' + esc(x.processName) + '</td><td class="num">' + esc(num(x.qty)) + '</td><td class="num">' + esc(money(x.amount)) + '</td></tr>'; }).join('');
     var processRowsHtml = processList.map(function (x) { return '<tr><td>' + esc(x.processName) + '</td><td class="num">' + esc(num(x.qty)) + '</td><td class="num">' + esc(money(x.amount)) + '</td></tr>'; }).join('');
-    var summaryPanels = '<div class="panel"><div class="panel-head"><div><h2>' + esc(monthLabel()) + ' 员工工序汇总</h2><p>每个员工每道工序做了多少件</p></div></div><div class="table-wrap"><table><thead><tr><th>员工</th><th>工序</th><th class="num">件数</th><th class="num">应发工资</th></tr></thead><tbody>' +
-      (summaryRows ? summaryRows + '<tr><td colspan="2"><b>合计</b></td><td class="num"><b>' + esc(num(summaryTotalQty)) + '</b></td><td class="num"><b>' + esc(money(workTotal)) + '</b></td></tr>' : '<tr><td colspan="4" class="empty">本期还没有工序记录</td></tr>') +
+    var summaryPanels = '<div class="panel"><div class="panel-head"><div><h2>' + esc(monthLabel()) + ' 员工产出汇总</h2><p>每个员工、每个成品、每道工序做了多少件</p></div></div><div class="table-wrap"><table><thead><tr><th>员工</th><th>成品</th><th>工序</th><th class="num">件数</th><th class="num">应发工资</th></tr></thead><tbody>' +
+      (summaryRows ? summaryRows + '<tr><td colspan="3"><b>合计</b></td><td class="num"><b>' + esc(num(summaryTotalQty)) + '</b></td><td class="num"><b>' + esc(money(workTotal)) + '</b></td></tr>' : '<tr><td colspan="5" class="empty">本期还没有工序记录</td></tr>') +
       '</tbody></table></div></div>' +
       '<div class="panel"><div class="panel-head"><div><h2>' + esc(monthLabel()) + ' 工序合计</h2><p>每道工序一共多少件、多少工资</p></div></div><div class="table-wrap"><table><thead><tr><th>工序</th><th class="num">件数</th><th class="num">应发工资</th></tr></thead><tbody>' +
       (processRowsHtml || '<tr><td colspan="3" class="empty">本期还没有工序记录</td></tr>') + '</tbody></table></div></div>';
     var reportTitle = state.factoryId === 'all' ? '四厂汇总' : factoryName(state.factoryId) + '汇总';
     var html = '<div class="page-title"><h1>报表</h1><span>' + esc(monthLabel()) + ' · ' + (state.factoryId === 'all' ? '四厂分开算' : '单厂') + '</span></div>' +
-      '<div class="report-actions"><button class="primary-btn" data-action="export-excel">导出 Excel</button><button class="secondary-btn" data-action="export-json">备份 JSON</button><button class="secondary-btn" data-action="print">打印 / 存 PDF</button></div>' +
+      '<div class="report-actions"><button class="primary-btn" data-action="export-excel">导出 Excel</button><button class="secondary-btn" data-action="export-json">备份 JSON</button><button class="secondary-btn" data-action="save-pdf">保存 PDF</button><button class="secondary-btn" data-action="print">打印</button></div>' +
       '<div class="panel"><div class="panel-head"><div><h2>' + esc(monthLabel()) + esc(reportTitle) + '</h2><p>应收 · 实收 · 支出 · 工资 · 赚了</p></div></div><div class="table-wrap"><table><thead><tr><th>厂</th><th class="num">应收</th><th class="num">实收</th><th class="num">未收</th><th class="num">支出</th><th class="num">工资</th><th class="num">赚了</th></tr></thead><tbody>' +
       rows.map(function (s) { return '<tr><td>' + esc(factoryName(s.factoryId)) + '</td><td class="num">' + esc(money(s.month.receivable)) + '</td><td class="num">' + esc(money(s.month.received)) + '</td><td class="num ' + (s.unpaid > 0 ? 'negative' : '') + '">' + esc(money(s.unpaid)) + '</td><td class="num">' + esc(money(s.month.expense)) + '</td><td class="num">' + esc(money(s.month.wage)) + '</td><td class="num ' + (s.month.gross < 0 ? 'negative' : '') + '">' + esc(money(s.month.gross)) + '</td></tr>'; }).join('') +
       '<tr><td><b>合计</b></td><td class="num"><b>' + esc(money(total.month.receivable)) + '</b></td><td class="num"><b>' + esc(money(total.month.received)) + '</b></td><td class="num"><b>' + esc(money(total.unpaid)) + '</b></td><td class="num"><b>' + esc(money(total.month.expense)) + '</b></td><td class="num"><b>' + esc(money(total.month.wage)) + '</b></td><td class="num"><b>' + esc(money(total.month.gross)) + '</b></td></tr>' +
@@ -564,8 +923,10 @@
   }
   function render() {
     window.__factories = state.data.factories;
+    window.__stockAfter = stockAfterMap();
     header(); nav();
     if (state.tab === 'home') renderHome();
+    else if (state.tab === 'overview') renderOverview();
     else if (state.tab === 'workers') renderWorkers();
     else if (state.tab === 'ledger') renderLedger();
     else if (state.tab === 'money') renderMoney();
@@ -1605,6 +1966,14 @@
     if (result && result.ok) toast('日志链完整：' + result.count + ' 条');
     else toast('日志可能被改过：第 ' + ((result && result.brokenAt) || 0) + ' 条');
   }
+  async function savePdf() {
+    if (!window.pcDesktop || !window.pcDesktop.savePdf) { toast('只有电脑版可以直接保存 PDF'); return; }
+    try {
+      var result = await window.pcDesktop.savePdf();
+      if (result && result.ok) toast('PDF 已保存：' + result.file);
+      else toast('PDF 保存失败：' + (result && result.message ? result.message : '未知错误'));
+    } catch (err) { toast('PDF 保存失败'); }
+  }
   async function checkUpdate() {
     if (!window.pcDesktop || !window.pcDesktop.checkUpdate) { toast('只有电脑版可以检查更新'); return; }
     var result = await window.pcDesktop.checkUpdate();
@@ -1685,6 +2054,7 @@
     else if (action === 'quick-add-worker') addWorkerQuick();
     else if (action === 'open-master') openMaster('workers');
     else if (action === 'check-update') checkUpdate();
+    else if (action === 'save-pdf') savePdf();
     else if (action === 'print') window.print();
     else if (action === 'backup-now') backupNow();
     else if (action === 'open-backup') openBackup();
@@ -1739,12 +2109,15 @@
   });
 
   document.addEventListener('click', function (event) {
-    var tab = event.target.closest('[data-tab]'); if (tab) { state.tab = tab.dataset.tab; render(); return; }
+    var navToggle = event.target.closest('[data-nav-toggle]'); if (navToggle) { var tf = navToggle.dataset.navToggle; state.openFolder = state.openFolder === tf ? '' : tf; nav(); return; }
+    var navSub = event.target.closest('[data-nav-sub]'); if (navSub) { runNavSub(navSub.dataset.navSub); return; }
+    var homeType = event.target.closest('[data-home-type]'); if (homeType) { state.overviewType = homeType.dataset.homeType; state.tab = 'overview'; state.openFolder = 'stock'; state.subFocus = ''; render(); return; }
+    var tab = event.target.closest('[data-tab]'); if (tab) { state.tab = tab.dataset.tab; state.subFocus = ''; state.openFolder = state.tab === 'overview' ? 'stock' : state.tab; render(); return; }
     var workerBtn = event.target.closest('[data-worker-name]'); if (workerBtn) { state.workerName = workerBtn.dataset.workerName; renderWorkers(); return; }
     var workerDateBtn = event.target.closest('[data-worker-date]'); if (workerDateBtn) { state.workerDate = workerDateBtn.dataset.workerDate || ''; renderWorkers(); return; }
     var ledgerDateBtn = event.target.closest('[data-ledger-date]'); if (ledgerDateBtn) { state.ledgerDate = ledgerDateBtn.dataset.ledgerDate || ''; if (state.tab === 'ledger') render(); return; }
-    var factory = event.target.closest('[data-factory]'); if (factory) { state.factoryId = factory.dataset.factory; render(); return; }
-    var filter = event.target.closest('[data-filter]'); if (filter) { state.filter = filter.dataset.filter; render(); return; }
+    var factory = event.target.closest('[data-factory]'); if (factory) { state.factoryId = factory.dataset.factory; state.subFocus = ''; render(); return; }
+    var filter = event.target.closest('[data-filter]'); if (filter) { state.filter = filter.dataset.filter; state.subFocus = ''; render(); return; }
     var add = event.target.closest('[data-add-type]'); if (add) { openForm(add.dataset.addType); return; }
     var addItem = event.target.closest('[data-add-item]'); if (addItem) { addItemFromForm(addItem.dataset.addItem, addItem); return; }
     var masterTab = event.target.closest('[data-master-tab]'); if (masterTab) { openMaster(masterTab.dataset.masterTab); return; }
