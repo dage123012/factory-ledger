@@ -118,29 +118,38 @@
   }
 
   function load() {
+    window.__loadedExistingData = false;
+    var status = null;
+    try { if (window.pcSecure && window.pcSecure.status) status = window.pcSecure.status(); } catch (err) {}
+    var stored = !!(status && (status.hasData || status.hasBackup));
     try {
       if (window.pcSecure && window.pcSecure.load) {
         if (localStorage.getItem(PENDING_KEY) === '1' && localStorage.getItem(KEY)) {
           var pending = normalize(JSON.parse(localStorage.getItem(KEY)));
           if (window.pcSecure.save(pending)) { localStorage.removeItem(KEY); localStorage.removeItem(PENDING_KEY); }
+          window.__loadedExistingData = true;
           return pending;
         }
         var secured = window.pcSecure.load();
-        if (secured) return normalize(secured);
+        if (secured) { window.__loadedExistingData = true; return normalize(secured); }
+        if (stored) return null;
         var legacy = localStorage.getItem(KEY);
         if (legacy) {
           var migrated = JSON.parse(legacy);
           var normalized = migrated && migrated.demo && migrated.seedVersion !== 4 ? seed() : normalize(migrated);
           window.pcSecure.save(normalized);
           localStorage.removeItem(KEY);
+          window.__loadedExistingData = true;
           return normalized;
         }
       }
-    } catch (err) {}
+    } catch (err) { if (stored) return null; }
+    if (stored) return null;
     try {
       var raw = localStorage.getItem(KEY);
       if (raw) {
         var parsed = JSON.parse(raw);
+        window.__loadedExistingData = true;
         if (parsed && parsed.demo && parsed.seedVersion !== 4) return seed();
         return normalize(parsed);
       }
@@ -148,6 +157,12 @@
     return seed();
   }
 
+  function showDataReadFailure() {
+    var main = document.getElementById('main');
+    if (!main) return;
+    main.innerHTML = '<div class="panel" style="max-width:760px;margin:30px auto;padding:24px"><div class="panel-head"><div><h2>检测到本机已有账本数据</h2><p>但这次没有读取成功</p></div></div><div style="padding:0 18px 18px;color:var(--ink-2);font-size:13px;line-height:1.8"><p>为了保护原账本，这次没有加载演示数据，也没有改动数据文件。</p><p>请先关闭程序，把“文档\\厂记电脑数据”文件夹里的 data.enc 和 data.enc.bak 备份好，再重新启动。</p><p>如果仍然无法读取，请保留原文件，不要删除。</p></div></div>';
+    try { toast('检测到本机已有账本数据，但没有读取成功；已停止加载，未覆盖原数据'); } catch (err) {}
+  }
   function backupPayload() {
     return state.data;
   }
@@ -253,14 +268,14 @@
       var r = item.r, q = Number(r.qty) || 0;
       if (r.type === 'materialIn' || r.type === 'materialOut') {
         var m = material(r.materialId); if (!m) return;
-        var key = 'm:' + r.materialId;
+        var key = 'm:' + r.factoryId + ':' + r.materialId;
         balances[key] = (Number(balances[key]) || 0) + (r.type === 'materialIn' ? q : -q);
-        map[r.id] = { qty: balances[key], unit: m.unit };
+        map[r.id] = { kind: '原料', name: m.name, qty: balances[key], unit: m.unit };
       } else if (r.type === 'finishedIn' || r.type === 'out') {
         var p = product(r.productId); if (!p) return;
-        var pk = 'p:' + r.productId;
+        var pk = 'p:' + r.factoryId + ':' + r.productId;
         balances[pk] = (Number(balances[pk]) || 0) + (r.type === 'finishedIn' ? q : -q);
-        map[r.id] = { qty: balances[pk], unit: p.unit };
+        map[r.id] = { kind: '成品', name: p.name, qty: balances[pk], unit: p.unit };
       }
     });
     return map;
@@ -269,7 +284,7 @@
     var bits = [];
     bits.push(factoryName(r.factoryId));
     var after = window.__stockAfter && window.__stockAfter[r.id];
-    if (after) bits.push('库存剩余 ' + num(after.qty) + ' ' + after.unit);
+    if (after) bits.push(after.kind + '库存：' + after.name + ' 剩 ' + num(after.qty) + ' ' + after.unit);
     if (r.type === 'finishedIn' && workWageTotal(r) > 0) bits.push('工序工资 ' + money(workWageTotal(r)));
     if (r.note) bits.push(r.note);
     return bits.join(' · ');
@@ -303,6 +318,12 @@
     $('#factory-row').innerHTML = row;
     var picker = $('#month-picker');
     if (picker) picker.value = state.yearMonth;
+    var monthTriggerLabel = document.getElementById('month-trigger-label');
+    if (monthTriggerLabel) monthTriggerLabel.textContent = state.yearMonth.slice(0, 4) + '年' + Number(state.yearMonth.slice(5, 7)) + '月';
+    var monthNextBtn = document.getElementById('month-next');
+    if (monthNextBtn) monthNextBtn.disabled = state.yearMonth >= thisMonth;
+    var openMonthPop = document.getElementById('month-popover');
+    if (openMonthPop && openMonthPop.classList.contains('is-open')) renderMonthPopover();
     var label = $('#month-label');
     if (label) label.textContent = monthLabel();
     $('#today-label').textContent = now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }) + ' · ' + (state.factoryId === 'all' ? '四个厂合计' : factoryName(state.factoryId));
@@ -317,12 +338,12 @@
     state.data.materials.forEach(function (m) {
       var row = stock.materials[m.id] || { in: 0, out: 0 };
       var q = (Number(row.in) || 0) - (Number(row.out) || 0);
-      if (q !== 0) rows += '<div class="nav-stock-row' + (q < 0 ? ' negative' : '') + '"><span>' + esc(m.name) + '</span><b>' + esc(num(q)) + ' ' + esc(m.unit) + '</b></div>';
+      if (q !== 0) rows += '<div class="nav-stock-row' + (q < 0 ? ' negative' : '') + '"><span>' + esc('原料 · ' + m.name) + '</span><b>' + esc(num(q)) + ' ' + esc(m.unit) + '</b></div>';
     });
     state.data.products.forEach(function (p) {
       var row = stock.products[p.id] || { in: 0, out: 0 };
       var q = (Number(row.in) || 0) - (Number(row.out) || 0);
-      if (q !== 0) rows += '<div class="nav-stock-row' + (q < 0 ? ' negative' : '') + '"><span>' + esc(p.name) + '</span><b>' + esc(num(q)) + ' ' + esc(p.unit) + '</b></div>';
+      if (q !== 0) rows += '<div class="nav-stock-row' + (q < 0 ? ' negative' : '') + '"><span>' + esc('成品 · ' + p.name) + '</span><b>' + esc(num(q)) + ' ' + esc(p.unit) + '</b></div>';
     });
     var html = '<div class="nav-stock-head">仓库剩余</div>' + (rows || '<div class="nav-stock-row"><span>暂无库存</span><b></b></div>');
     boxes.forEach(function (box) { box.innerHTML = html; });
@@ -333,7 +354,7 @@
     document.querySelectorAll('.bottom-nav [data-tab]').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === activeTab); });
     var sub = '';
     if (state.tab === 'ledger') {
-      var ledgerSubs = { all: 'ledger-all', materialIn: 'ledger-in', finishedIn: 'ledger-finish', out: 'ledger-out', materialOut: 'ledger-return', receipt: 'ledger-receipt', expense: 'ledger-expense', work: 'ledger-work' };
+      var ledgerSubs = { all: 'ledger-all', materialIn: 'ledger-in', finishedIn: 'ledger-finish', out: 'ledger-out', receipt: 'ledger-receipt', expense: 'ledger-expense', work: 'ledger-work' };
       sub = ledgerSubs[state.filter] || 'ledger-all';
     } else if (state.tab === 'overview') {
       sub = { materialIn: 'stock-in', finishedIn: 'stock-finish', out: 'stock-out' }[state.overviewType] || '';
@@ -375,7 +396,7 @@
     if (tops[action]) { state.tab = tops[action]; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     var headings = { 'home-trend': ['home', '流水走势'], 'home-expense': ['home', '支出动态'], 'workers-pay': ['workers', '工资发放'], 'workers-price': ['workers', '工序工价'], 'workers-daily': ['workers', '每天做了什么'], 'stock-log': ['stock', '库存流水'], 'report-output': ['report', '员工产出'], 'report-client': ['report', '客户累计'], 'report-wage': ['report', '工序工资明细'] };
     if (headings[action]) { state.tab = headings[action][0]; render(); scrollToPanelHeading(headings[action][1]); return; }
-    var ledgerFilters = { 'ledger-all': 'all', 'ledger-in': 'materialIn', 'ledger-finish': 'finishedIn', 'ledger-out': 'out', 'ledger-return': 'materialOut', 'ledger-receipt': 'receipt', 'ledger-expense': 'expense', 'ledger-work': 'work' };
+    var ledgerFilters = { 'ledger-all': 'all', 'ledger-in': 'materialIn', 'ledger-finish': 'finishedIn', 'ledger-out': 'out', 'ledger-receipt': 'receipt', 'ledger-expense': 'expense', 'ledger-work': 'work' };
     if (Object.prototype.hasOwnProperty.call(ledgerFilters, action)) { state.tab = 'ledger'; state.filter = ledgerFilters[action]; state.ledgerDate = ''; state.ledgerSearch = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     var overviews = { 'stock-in': 'materialIn', 'stock-finish': 'finishedIn', 'stock-out': 'out' };
     if (overviews[action]) { state.tab = 'overview'; state.overviewType = overviews[action]; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
@@ -601,7 +622,7 @@
   }
 
   function renderLedger() {
-    var types = [['all', '全部'], ['materialIn', '入库'], ['finishedIn', '成品'], ['out', '出库'], ['materialOut', '退料'], ['receipt', '实收'], ['expense', '支出'], ['work', '记工']];
+    var types = [['all', '全部'], ['materialIn', '入库'], ['finishedIn', '成品'], ['out', '出库'], ['receipt', '实收'], ['expense', '支出'], ['work', '记工']];
     var ledgerDate = state.ledgerDate;
     var query = String(state.ledgerSearch || '').trim().toLowerCase();
     var filtered = monthRecords(selectedRecords()).filter(function (r) {
@@ -716,14 +737,14 @@
     var materialHtml = state.data.materials.map(function (m) {
       var row = s.materials[m.id] || { in: 0, out: 0 };
       var q = row.in - row.out;
-      return '<div class="stock-item"><div><b>' + esc(m.name) + '</b><span>累计入库 ' + esc(num(row.in)) + ' · 退料 ' + esc(num(row.out)) + ' ' + esc(m.unit) + '</span></div><div class="stock-qty"><strong class="' + (q < 0 ? 'negative' : '') + '">剩余 ' + esc(num(q)) + ' ' + esc(m.unit) + '</strong></div></div>';
+      return '<div class="stock-item"><div><b>' + esc(m.name) + '</b><span>累计入库 ' + esc(num(row.in)) + ' ' + esc(m.unit) + '</span></div><div class="stock-qty"><strong class="' + (q < 0 ? 'negative' : '') + '">剩余 ' + esc(num(q)) + ' ' + esc(m.unit) + '</strong></div></div>';
     }).join('');
     var productHtml = state.data.products.map(function (p) {
       var row = s.products[p.id] || { in: 0, out: 0 };
       var q = row.in - row.out;
       return '<div class="stock-item"><div><b>' + esc(p.name) + '</b><span>累计成品 ' + esc(num(row.in)) + ' · 出库 ' + esc(num(row.out)) + ' ' + esc(p.unit) + '</span></div><div class="stock-qty"><strong class="' + (q < 0 ? 'negative' : '') + '">剩余 ' + esc(num(q)) + ' ' + esc(p.unit) + '</strong></div></div>';
     }).join('');
-    var moveMap = { materialIn: '入库', materialOut: '退料', finishedIn: '成品', out: '出库' };
+    var moveMap = { materialIn: '入库', finishedIn: '成品', out: '出库' };
     var moves = all.filter(function (r) { return moveMap[r.type]; }).slice().sort(function (a, b) { return a.date === b.date ? (b.createdAt || 0) - (a.createdAt || 0) : (a.date < b.date ? 1 : -1); }).slice(0, 100);
     var moveRows = moves.map(function (r) {
       var isMaterial = r.type === 'materialIn' || r.type === 'materialOut';
@@ -731,7 +752,7 @@
       var unit = item ? item.unit : '';
       return '<tr><td>' + esc(r.date) + '</td><td>' + esc(moveMap[r.type]) + '</td><td>' + esc(factoryName(r.factoryId)) + '</td><td>' + esc(item ? item.name : (isMaterial ? '未知原料' : '未知成品')) + '</td><td class="num">' + esc(num(r.qty)) + ' ' + esc(unit) + '</td><td>' + esc(r.note || '—') + '</td></tr>';
     }).join('');
-    var movePanel = '<div class="panel" style="margin-top:14px"><div class="panel-head"><div><h2>库存流水</h2><p>入库 · 退料 · 成品 · 出库，最近 100 笔</p></div></div><div class="table-wrap"><table><thead><tr><th>日期</th><th>类型</th><th>工厂</th><th>物品</th><th class="num">数量</th><th>备注</th></tr></thead><tbody>' + (moveRows || '<tr><td colspan="6" class="empty">还没有库存流水</td></tr>') + '</tbody></table></div></div>';
+    var movePanel = '<div class="panel" style="margin-top:14px"><div class="panel-head"><div><h2>库存流水</h2><p>入库 · 成品 · 出库，最近 100 笔</p></div></div><div class="table-wrap"><table><thead><tr><th>日期</th><th>类型</th><th>工厂</th><th>物品</th><th class="num">数量</th><th>备注</th></tr></thead><tbody>' + (moveRows || '<tr><td colspan="6" class="empty">还没有库存流水</td></tr>') + '</tbody></table></div></div>';
     var outMap = {};
     var outAll = {};
     all.forEach(function (r) {
@@ -922,6 +943,7 @@
       payPanel + pricePanel + dailyPanel + '</section></div>';
   }
   function render() {
+    if (!state.data) return;
     window.__factories = state.data.factories;
     window.__stockAfter = stockAfterMap();
     header(); nav();
@@ -946,7 +968,9 @@
     return state.data.products.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + ' · ' + esc(p.unit) + ' · 工价 ' + esc(money(p.price)) + '</option>'; }).join('');
   }
   function materialOptions() {
-    return state.data.materials.map(function (m) { return '<option value="' + esc(m.id) + '">' + esc(m.name) + ' · ' + esc(m.unit) + '</option>'; }).join('');
+    var list = state.data.materials.filter(function (m) { return !m.archived; });
+    if (!list.length) return '<option value="">暂无原料，请先新增</option>';
+    return list.map(function (m) { return '<option value="' + esc(m.id) + '">' + esc(m.name) + ' · ' + esc(m.unit) + '</option>'; }).join('');
   }
 
   function field(label, html) { return '<div class="field"><label>' + label + '</label>' + html + '</div>'; }
@@ -960,7 +984,7 @@
     if (type === 'materialIn' || type === 'materialOut') {
       body = field('工厂', '<select name="factoryId">' + factoryOptions(defaultFactory) + '</select>') +
         field('日期', '<input type="date" name="date" value="' + formDate + '" max="' + today + '">') +
-        field('原料', '<div class="field-inline"><select name="materialId">' + materialOptions() + '</select><button type="button" class="inline-add" data-add-item="material">＋ 新增名称</button></div>') +
+        field('原料', '<div class="field-inline"><select name="materialId">' + materialOptions() + '</select><button type="button" class="inline-add" data-add-item="material">＋ 新增名称</button><button type="button" class="inline-add inline-remove" data-remove-material title="删除当前选中的原料">删除</button></div>') +
         field('数量', '<input type="number" name="qty" inputmode="decimal" min="0.01" step="0.01" placeholder="0">') +
         field('备注', '<textarea name="note" placeholder="可不填"></textarea>');
     } else if (type === 'finishedIn' || type === 'out') {
@@ -1095,11 +1119,11 @@
     openSheet('<div class="sheet-head"><h2>设置</h2></div>' +
       '<div class="settings-section"><h3>客户</h3><div class="item-row"><span>' + esc(state.data.client || '客户') + '</span><button class="add-mini" data-action="edit-client">修改</button></div></div>' +
       '<div class="settings-section"><h3>四个厂名称</h3><div class="items-list">' + state.data.factories.map(function (f) { return '<div class="item-row"><span>' + esc(f.name) + '</span><button class="add-mini" data-edit-factory="' + esc(f.id) + '">修改</button></div>'; }).join('') + '</div></div>' +
-      '<div class="settings-section"><h3>基础资料</h3><div class="item-row"><span>员工 · 工序 · 工价</span><button class="add-mini" data-action="open-master">打开</button></div></div>' +
+      '<div class="settings-section"><h3>基础资料</h3><div class="item-row"><span>原料 · 员工 · 工序 · 工价</span><button class="add-mini" data-action="open-master">打开</button></div></div>' +
       '<div class="settings-section"><h3>电脑备份</h3><div class="action-list"><button data-action="backup-now"><span>本</span>立即备份到电脑</button><button data-action="open-backup"><span>夹</span>打开备份文件夹</button><button data-action="restore-backup"><span>恢</span>从加密备份恢复</button></div><p class="form-hint">账本和备份在 文档\厂记电脑数据，不在程序目录；删除程序也不会删账。每次保存自动加密备份，保留最近 30 份。</p></div>' +
       '<div class="settings-section"><h3>同步与日志</h3><div class="action-list"><button data-action="choose-watch"><span>夹</span>选择同步文件夹</button><button data-action="open-audit"><span>志</span>打开操作日志</button><button data-action="verify-audit"><span>验</span>校验操作日志</button></div><p class="form-hint">同步文件夹只识别其中的 JSON 备份，导入前会确认。</p></div>' +
       '<div class="settings-section"><h3>数据</h3><div class="action-list"><button data-action="export-excel"><span>表</span>导出表格（Excel）</button><button data-action="export-json"><span>备</span>导出 JSON 备份</button><button data-action="import-json"><span>导</span>导入 JSON 备份</button><button class="danger" data-action="clear-data"><span>清</span>清空全部流水</button></div></div>' +
-      '<p class="form-hint">四个厂分开核算；一个成品一个固定工价。示例数据可以清空后再录自己的。</p>');
+      '<p class="form-hint">四个厂分开核算；一个成品一个固定工价。更新只替换程序，不覆盖本机账本；启动时自动读取本机已有数据。示例数据可以清空后再录自己的。</p>');
   }
 
   function refreshCatalog() {
@@ -1115,13 +1139,19 @@
   function openMaster(tab) {
     state.masterOpen = true;
     state.masterTab = tab || 'workers';
-    if (state.masterTab === 'materials') state.masterTab = 'workers';
-    var tabs = [['workers', '员工'], ['processes', '工序'], ['products', '工价']].map(function (t) {
+    var tabs = [['materials', '原料'], ['workers', '员工'], ['processes', '工序'], ['products', '工价']].map(function (t) {
       return '<button class="master-tab ' + (state.masterTab === t[0] ? 'active' : '') + '" data-master-tab="' + t[0] + '">' + t[1] + '</button>';
     }).join('');
     var rows = '';
     var add = '';
-    if (state.masterTab === 'processes') {
+    if (state.masterTab === 'materials') {
+      rows = (state.data.materials || []).map(function (m) {
+        var used = state.data.records.some(function (r) { return r.materialId === m.id; });
+        var stateNote = m.archived ? '已隐藏，历史保留' : (used ? '已有流水' : '可选');
+        return '<div class="item-row"><span><b>' + esc(m.name) + '</b> <small>' + esc(m.unit + ' · ' + stateNote) + '</small></span><span class="catalog-actions"><button class="add-mini" data-edit-material="' + esc(m.id) + '">改</button>' + (m.archived ? '<button class="add-mini" data-restore-material="' + esc(m.id) + '">恢复</button>' : '<button class="add-mini danger-text" data-delete-material="' + esc(m.id) + '">删</button>') + '</span></div>';
+      }).join('');
+      add = '<button class="add-mini" data-master-add="materials">＋ 添加原料</button>';
+    } else if (state.masterTab === 'processes') {
       rows = (state.data.processes || []).map(function (p) { return masterRow(p.name, rateMoney(p.price) + ' / 件', 'process', p.id); }).join('');
       add = '<button class="add-mini" data-master-add="processes">＋ 添加工序</button>';
     } else if (state.masterTab === 'products') {
@@ -1177,11 +1207,54 @@
       (manualRows || '<tr><td colspan="4" class="empty">本月还没有手工工资</td></tr>') + '</tbody></table></div></div>');
     $('#sheet').classList.add('sheet-wide');
   }
+  function removeMaterialSafely(id) {
+    var m = state.data.materials.find(function (x) { return x.id === id; });
+    if (!m) return null;
+    var used = state.data.records.some(function (r) { return r.materialId === id; });
+    if (used) {
+      if (!confirm('「' + m.name + '」已经有流水，不能彻底删除。\n\n要把它隐藏吗？隐藏后新增入库不再出现，历史流水和库存仍保留，以后可以恢复。')) return null;
+      m.archived = true;
+      state.data.demo = false;
+      save();
+      auditAction('隐藏原料', m.name);
+      return { hidden: true, material: m };
+    }
+    if (!confirm('删除原料「' + m.name + '」？')) return null;
+    state.data.materials = state.data.materials.filter(function (x) { return x.id !== id; });
+    state.data.demo = false;
+    save();
+    auditAction('删除原料', m.name);
+    return { hidden: false, material: m };
+  }
+  function restoreMaterial(id) {
+    var m = state.data.materials.find(function (x) { return x.id === id; });
+    if (!m) return;
+    delete m.archived;
+    state.data.demo = false;
+    save();
+    auditAction('恢复原料', m.name);
+    refreshCatalog();
+    toast('已恢复原料：' + m.name);
+  }
+  function removeMaterialFromForm(button) {
+    var form = button.closest('form');
+    var select = form && form.querySelector('[name="materialId"]');
+    if (!select || !select.value) { toast('请先选择要删除的原料'); return; }
+    var result = removeMaterialSafely(select.value);
+    if (!result) return;
+    select.innerHTML = materialOptions();
+    var next = state.data.materials.find(function (x) { return !x.archived; });
+    select.value = next ? next.id : '';
+    render();
+    toast(result.hidden ? '已隐藏原料：' + result.material.name : '已删除原料：' + result.material.name);
+  }
   function deleteMaster(kind, id) {
     if (kind === 'material') {
-      if (state.data.records.some(function (r) { return r.materialId === id; })) { toast('这个原料已经有流水，不能删除'); return; }
-      if (!confirm('删除这个原料？')) return;
-      state.data.materials = state.data.materials.filter(function (m) { return m.id !== id; });
+      var result = removeMaterialSafely(id);
+      if (!result) return;
+      refreshCatalog();
+      toast(result.hidden ? '已隐藏原料：' + result.material.name : '已删除原料：' + result.material.name);
+      return;
     } else if (kind === 'product') {
       if (state.data.records.some(function (r) { return r.productId === id; })) { toast('这个成品已经有流水，不能删除'); return; }
       if (!confirm('删除这个成品和工价？')) return;
@@ -2073,6 +2146,52 @@
       items.map(function (x) { return '<button data-add-type="' + x[0] + '"><span>' + esc(TYPE[x[0]].icon) + '</span><div><b>' + esc(x[1]) + '</b><div class="form-hint" style="margin:2px 0 0">' + esc(x[2]) + '</div></div></button>'; }).join('') + '</div>');
   }
 
+  var monthViewYear = Number(thisMonth.slice(0, 4));
+  function shiftMonthString(ym, delta) {
+    var y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) + delta;
+    while (m < 1) { m += 12; y -= 1; }
+    while (m > 12) { m -= 12; y += 1; }
+    return y + '-' + pad(m);
+  }
+  function closeMonthPopover() {
+    var pop = document.getElementById('month-popover');
+    var trigger = document.getElementById('month-trigger');
+    if (pop) pop.classList.remove('is-open');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+  }
+  function renderMonthPopover() {
+    var pop = document.getElementById('month-popover');
+    if (!pop) return;
+    var currentYear = Number(thisMonth.slice(0, 4));
+    var year = monthViewYear || Number(state.yearMonth.slice(0, 4));
+    var yearLabel = document.getElementById('month-pop-year');
+    var grid = document.getElementById('month-pop-grid');
+    if (yearLabel) yearLabel.textContent = year + '年';
+    if (grid) {
+      var html = '';
+      for (var m = 1; m <= 12; m++) {
+        var ym = year + '-' + pad(m);
+        var disabled = ym > thisMonth;
+        var selected = ym === state.yearMonth;
+        html += '<button type="button" class="month-pick' + (selected ? ' selected' : '') + (ym === thisMonth ? ' is-this-month' : '') + '" data-month-pick="' + ym + '"' + (disabled ? ' disabled' : '') + ' aria-pressed="' + (selected ? 'true' : 'false') + '">' + m + '月</button>';
+      }
+      grid.innerHTML = html;
+    }
+    var nextYear = pop.querySelector('[data-month-year="1"]');
+    if (nextYear) nextYear.disabled = year >= currentYear;
+    var prevYear = pop.querySelector('[data-month-year="-1"]');
+    if (prevYear) prevYear.disabled = year <= 2000;
+  }
+  function selectMonth(ym) {
+    if (!ym) return;
+    var picker = document.getElementById('month-picker');
+    if (!picker) return;
+    picker.value = ym;
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+    closeMonthPopover();
+    var trigger = document.getElementById('month-trigger');
+    if (trigger && document.activeElement !== trigger) trigger.focus();
+  }
   var monthPicker = document.getElementById('month-picker');
   if (monthPicker) {
     monthPicker.max = thisMonth;
@@ -2082,6 +2201,40 @@
       state.workerDate = '';
       state.ledgerDate = '';
       render();
+    });
+  }
+  var monthTrigger = document.getElementById('month-trigger');
+  var monthPopover = document.getElementById('month-popover');
+  if (monthPicker && monthTrigger && monthPopover) {
+    monthTrigger.addEventListener('click', function (event) {
+      event.stopPropagation();
+      var open = !monthPopover.classList.contains('is-open');
+      if (open) { monthViewYear = Number(state.yearMonth.slice(0, 4)); renderMonthPopover(); }
+      monthPopover.classList.toggle('is-open', open);
+      monthTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    var prevMonthBtn = document.getElementById('month-prev');
+    var nextMonthBtn = document.getElementById('month-next');
+    if (prevMonthBtn) prevMonthBtn.addEventListener('click', function () { selectMonth(shiftMonthString(state.yearMonth, -1)); });
+    if (nextMonthBtn) nextMonthBtn.addEventListener('click', function () { if (state.yearMonth < thisMonth) selectMonth(shiftMonthString(state.yearMonth, 1)); });
+    var thisMonthBtn = document.getElementById('month-this-month');
+    if (thisMonthBtn) thisMonthBtn.addEventListener('click', function () { selectMonth(thisMonth); });
+    monthPopover.addEventListener('click', function (event) {
+      var yearBtn = event.target.closest('[data-month-year]');
+      if (yearBtn) {
+        var nextYear = (monthViewYear || Number(state.yearMonth.slice(0, 4))) + (Number(yearBtn.dataset.monthYear) || 0);
+        var currentYear = Number(thisMonth.slice(0, 4));
+        if (nextYear >= 2000 && nextYear <= currentYear) { monthViewYear = nextYear; renderMonthPopover(); }
+        return;
+      }
+      var pick = event.target.closest('[data-month-pick]');
+      if (pick && !pick.disabled) selectMonth(pick.dataset.monthPick);
+    });
+    document.addEventListener('click', function (event) {
+      if (monthPopover.classList.contains('is-open') && !event.target.closest('#month-controls')) closeMonthPopover();
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && monthPopover.classList.contains('is-open')) { closeMonthPopover(); monthTrigger.focus(); }
     });
   }
 
@@ -2123,6 +2276,9 @@
     var masterTab = event.target.closest('[data-master-tab]'); if (masterTab) { openMaster(masterTab.dataset.masterTab); return; }
     var masterAdd = event.target.closest('[data-master-add]'); if (masterAdd) { if (masterAdd.dataset.masterAdd === 'materials') addMaterial(); else if (masterAdd.dataset.masterAdd === 'processes') addProcess(); else if (masterAdd.dataset.masterAdd === 'products') addProduct(); else if (masterAdd.dataset.masterAdd === 'workers') addWorker(); return; }
     var deleteMasterBtn = event.target.closest('[data-delete-master]'); if (deleteMasterBtn) { deleteMaster(deleteMasterBtn.dataset.deleteMaster, deleteMasterBtn.dataset.masterId); return; }
+    var removeMaterialBtn = event.target.closest('[data-remove-material]'); if (removeMaterialBtn) { removeMaterialFromForm(removeMaterialBtn); return; }
+    var deleteMaterialBtn = event.target.closest('[data-delete-material]'); if (deleteMaterialBtn) { deleteMaster('material', deleteMaterialBtn.dataset.deleteMaterial); return; }
+    var restoreMaterialBtn = event.target.closest('[data-restore-material]'); if (restoreMaterialBtn) { restoreMaterial(restoreMaterialBtn.dataset.restoreMaterial); return; }
     var viewWorkerBtn = event.target.closest('[data-view-worker]'); if (viewWorkerBtn) { openWorker(viewWorkerBtn.dataset.viewWorker); return; }
     var addWorkForBtn = event.target.closest('[data-add-work-for]'); if (addWorkForBtn) { addWorkFor(addWorkForBtn.dataset.addWorkFor); return; }
     var copyLastBtn = event.target.closest('[data-copy-last-work]'); if (copyLastBtn) { copyLastWork(copyLastBtn.dataset.copyLastWork); return; }
@@ -2236,7 +2392,8 @@
 
   setupUpdateProgress();
   state.data = load();
-  if (state.data.demo) save();
+  if (!state.data) { showDataReadFailure(); return; }
+  if (state.data.demo && !window.__loadedExistingData) save();
   render();
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

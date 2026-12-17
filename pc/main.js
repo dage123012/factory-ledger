@@ -112,6 +112,15 @@ function loadSecure() {
   return null;
 }
 
+function userDataStatus() {
+  var hasData = false, hasBackup = false;
+  try { hasData = fs.existsSync(dataFile); } catch (e) {}
+  try { hasBackup = fs.existsSync(dataFile + '.bak') || !!newestBackup('.enc') || !!newestBackup('.json'); } catch (e) {}
+  var encryptionAvailable = false;
+  try { encryptionAvailable = safeStorage.isEncryptionAvailable(); } catch (e) {}
+  return { hasData: hasData, hasBackup: hasBackup, encryptionAvailable: encryptionAvailable };
+}
+
 function saveSecure(data) {
   try {
     if (!safeStorage.isEncryptionAvailable()) return false;
@@ -292,6 +301,10 @@ app.on('window-all-closed', function () {
 });
 
 ipcMain.on('secure:load-sync', function (event) { event.returnValue = loadSecure(); });
+ipcMain.on('secure:status-sync', function (event) {
+  try { event.returnValue = userDataStatus(); }
+  catch (err) { event.returnValue = { hasData: false, hasBackup: false, encryptionAvailable: false }; }
+});
 ipcMain.on('secure:save-sync', function (event, data) { event.returnValue = saveSecure(data); });
 ipcMain.on('auth:load-sync', function (event) { event.returnValue = loadUsers(); });
 ipcMain.on('auth:save-sync', function (event, users) {

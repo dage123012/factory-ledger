@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('pcDesktop', {
 });
 
 contextBridge.exposeInMainWorld('pcSecure', {
+  status: function () { return ipcRenderer.sendSync('secure:status-sync'); },
   load: function () { return ipcRenderer.sendSync('secure:load-sync'); },
   save: function (data) { return ipcRenderer.sendSync('secure:save-sync', data); }
 });

@@ -211,6 +211,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .field-inline { display: flex; gap: 6px; align-items: stretch; }
 .field-inline select { flex: 1; min-width: 0; }
 .inline-add { flex: none; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--green); border-radius: 10px; padding: 0 10px; font-size: 11px; min-height: 44px; white-space: nowrap; }
+.inline-add.inline-remove { padding: 0 8px; border-color: #ecd2cc; background: #fff7f5; color: var(--red); }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .form-hint { color: var(--muted); font-size: 10px; margin: -4px 0 10px; line-height: 1.5; }
 .sheet .primary-btn { width: 100%; margin-top: 6px; padding: 13px; font-size: 14px; }
@@ -688,6 +689,38 @@ body.auth-locked .app { display: none !important; }
   .bottom-nav .nav-stock-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bottom-nav .nav-stock-row b { color: #e8f2f6; font-size: 10px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .bottom-nav .nav-stock-row.negative b { color: #ff9e8a; }
+}
+
+/* 自定义月份选择器 */
+.month-controls { display: contents; }
+.month-arrow, .month-trigger, .month-popover { display: none; }
+@media (min-width: 900px) {
+  .top-tools .month-controls { position: relative; display: flex; align-items: center; height: 38px; gap: 1px; padding: 0 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: 0 1px 2px rgba(20, 40, 34, .035); box-sizing: border-box; }
+  .top-tools .month-native { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; overflow: hidden; }
+  .top-tools .month-arrow { display: grid; place-items: center; width: 26px; height: 30px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 19px; line-height: 1; transition: background .18s ease, color .18s ease, opacity .18s ease; }
+  .top-tools .month-arrow:hover:not(:disabled) { background: var(--surface-2); color: var(--green); }
+  .top-tools .month-arrow:active:not(:disabled) { transform: scale(.92); }
+  .top-tools .month-arrow:disabled { opacity: .26; cursor: default; }
+  .top-tools .month-trigger { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 6px 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; transition: background .18s ease, color .18s ease; }
+  .top-tools .month-trigger:hover, .top-tools .month-trigger[aria-expanded="true"] { background: var(--surface-2); color: var(--green); }
+  .top-tools .month-trigger svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); transition: color .18s ease; }
+  .top-tools .month-trigger:hover svg, .top-tools .month-trigger[aria-expanded="true"] svg { color: var(--green); }
+  .top-tools .month-popover { display: block; position: absolute; top: calc(100% + 10px); right: 0; width: 264px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 18px 44px rgba(20, 40, 34, .16), 0 2px 6px rgba(20, 40, 34, .06); z-index: 60; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(-8px) scale(.97); transform-origin: top right; transition: opacity .18s ease, transform .22s cubic-bezier(.2, .85, .25, 1), visibility .18s; }
+  .top-tools .month-popover.is-open { opacity: 1; visibility: visible; pointer-events: auto; transform: none; }
+  .month-pop-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; color: var(--ink); }
+  .month-pop-head b { font-size: 14px; font-weight: 650; letter-spacing: .02em; }
+  .month-pop-nav { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); font-size: 17px; line-height: 1; transition: background .18s ease, color .18s ease, transform .18s ease; }
+  .month-pop-nav:hover:not(:disabled) { background: var(--green); color: #fff; transform: translateY(-1px); }
+  .month-pop-nav:disabled { opacity: .28; cursor: default; }
+  .month-pop-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .month-pick { height: 34px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--ink-2); font-size: 12px; font-weight: 500; transition: background .16s ease, color .16s ease, transform .16s ease; }
+  .month-pick:hover:not(:disabled) { background: var(--surface-2); color: var(--green); transform: translateY(-1px); }
+  .month-pick.is-this-month { box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .month-pick.selected { background: linear-gradient(135deg, var(--green), #2d6b78); color: #fff; font-weight: 650; box-shadow: 0 4px 10px rgba(20, 50, 74, .22); }
+  .month-pick:disabled { opacity: .25; cursor: default; }
+  .month-pop-foot { display: flex; justify-content: flex-end; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
+  .month-this-month { padding: 4px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--green); font-size: 11px; font-weight: 600; transition: background .16s ease; }
+  .month-this-month:hover { background: var(--green-soft); }
 }
 
 

@@ -18,7 +18,20 @@
     <div class="top-row">
       <div class="brand"><span class="brand-mark">加</span><div><strong>代加工账本</strong><small id="today-label"></small></div></div>
       <div class="top-title"><strong>代加工账本</strong><small>户外桌椅 · 经营总账</small></div>
-      <div class="top-tools"><input type="month" id="month-picker" aria-label="账期"><button class="icon-btn" id="settings-btn" data-action="settings" aria-label="设置">⋯</button></div>
+      <div class="top-tools">
+        <div class="month-controls" id="month-controls">
+          <button type="button" class="month-arrow" id="month-prev" aria-label="上一个月">‹</button>
+          <button type="button" class="month-trigger" id="month-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="month-popover"><span id="month-trigger-label">2026年12月</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg></button>
+          <button type="button" class="month-arrow" id="month-next" aria-label="下一个月">›</button>
+          <input type="month" id="month-picker" class="month-native" aria-label="账期" tabindex="-1">
+          <div class="month-popover" id="month-popover" role="dialog" aria-label="选择月份">
+            <div class="month-pop-head"><button type="button" class="month-pop-nav" data-month-year="-1" aria-label="上一年">‹</button><b id="month-pop-year">2026年</b><button type="button" class="month-pop-nav" data-month-year="1" aria-label="下一年">›</button></div>
+            <div class="month-pop-grid" id="month-pop-grid"></div>
+            <div class="month-pop-foot"><button type="button" class="month-this-month" id="month-this-month">回到本月</button></div>
+          </div>
+        </div>
+        <button class="icon-btn" id="settings-btn" data-action="settings" aria-label="设置">⋯</button>
+      </div>
     </div>
     <div class="factory-row" id="factory-row"></div>
   </header>
@@ -55,7 +68,6 @@
         <button type="button" class="nav-sub" data-nav-sub="ledger-in">入库</button>
         <button type="button" class="nav-sub" data-nav-sub="ledger-finish">成品</button>
         <button type="button" class="nav-sub" data-nav-sub="ledger-out">出库</button>
-        <button type="button" class="nav-sub" data-nav-sub="ledger-return">退料</button>
         <button type="button" class="nav-sub" data-nav-sub="ledger-receipt">实收</button>
         <button type="button" class="nav-sub" data-nav-sub="ledger-expense">支出</button>
         <button type="button" class="nav-sub" data-nav-sub="ledger-work">记工</button>
