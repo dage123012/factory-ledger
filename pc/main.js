@@ -58,6 +58,25 @@ function ensureDirs() {
   fs.mkdirSync(watchDir, { recursive: true });
 }
 
+// 桌面快捷方式的图标指向安装目录上一级的 厂记.ico；更新只覆盖 resources\app。
+// 每次启动时把新图标同步过去，让已经安装旧版的电脑更新后也能换掉旧图标。
+function syncOuterShortcutIcon() {
+  try {
+    const source = path.join(__dirname, '厂记.ico');
+    const target = path.join(path.dirname(path.dirname(__dirname)), '厂记.ico');
+    if (!fs.existsSync(source) || path.resolve(source) === path.resolve(target)) return;
+    let before = null;
+    try { before = fs.readFileSync(target); } catch (e) {}
+    const next = fs.readFileSync(source);
+    if (before && before.equals(next)) return;
+    fs.copyFileSync(source, target);
+    try {
+      const iconCache = require('child_process').spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'ie4uinit.exe'), ['-show'], { stdio: 'ignore', windowsHide: true });
+      iconCache.on('error', function () {});
+    } catch (e) {}
+  } catch (e) {}
+}
+
 function loadUsers() {
   try {
     const raw = fs.readFileSync(usersFile, 'utf8');
@@ -252,10 +271,10 @@ function startWatch() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1360,
-    height: 860,
-    minWidth: 1080,
-    minHeight: 680,
+    width: 500,
+    height: 660,
+    minWidth: 420,
+    minHeight: 520,
     title: '代加工账本',
     backgroundColor: '#e8f2ec',
     icon: path.join(__dirname, '厂记.ico'),
@@ -268,6 +287,7 @@ function createWindow() {
     }
   });
   Menu.setApplicationMenu(null);
+  win.center();
   if (!downloadHandlerInstalled) {
     downloadHandlerInstalled = true;
     win.webContents.session.on('will-download', function (event, item) {
@@ -285,9 +305,28 @@ function createWindow() {
   win.webContents.on('context-menu', function (event) { event.preventDefault(); });
 }
 
+function setWindowMode(mode, width, height) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    if (win.isMaximized()) win.unmaximize();
+    if (mode === 'app') {
+      win.setMinimumSize(1080, 680);
+      win.setSize(1360, 860);
+      win.center();
+    } else if (mode === 'login') {
+      var w = Math.max(360, Math.min(800, Math.round(Number(width) || 500)));
+      var h = Math.max(280, Math.min(900, Math.round(Number(height) || 660)));
+      win.setMinimumSize(360, 280);
+      win.setContentSize(w, h);
+      win.center();
+    }
+  } catch (err) {}
+}
+
 app.whenReady().then(function () {
   if (!hasSingleInstanceLock) return;
   ensureDirs();
+  syncOuterShortcutIcon();
   createWindow();
   startWatch();
   setTimeout(function () { updater.checkForUpdates(win, false).catch(function () {}); }, 3000);
@@ -309,6 +348,11 @@ ipcMain.on('secure:save-sync', function (event, data) { event.returnValue = save
 ipcMain.on('auth:load-sync', function (event) { event.returnValue = loadUsers(); });
 ipcMain.on('auth:save-sync', function (event, users) {
   try { saveUsers(users); event.returnValue = true; } catch (err) { event.returnValue = false; }
+});
+
+ipcMain.on('auth:window-mode', function (_event, mode, width, height) {
+  if (mode === 'login') setWindowMode('login', width, height);
+  else if (mode === 'app') setWindowMode('app');
 });
 
 ipcMain.handle('audit:add', function (_event, entry) {

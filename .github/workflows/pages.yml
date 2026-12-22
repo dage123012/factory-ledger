@@ -28,7 +28,7 @@ jobs:
         run: |
           mkdir -p _site/samples _site/update
           cp index.html app.css app.js ledger-core.js tokens.css xlsx-lite.js sw.js manifest.webmanifest .nojekyll _site/
-          cp icon.svg icon-180.png icon-512.png _site/
+          cp icon.svg icon-180.png icon-512.png icons.svg _site/
           cp samples/*.xlsx _site/samples/
           cp update/version.json update/app-update.zip _site/update/
 

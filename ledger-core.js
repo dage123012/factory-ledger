@@ -85,7 +85,33 @@
     return records.filter(function (r) { return String(r.date || '').slice(0, 7) === yearMonth; });
   }
 
-  function stockData(records) {
+  function nameKey(value) { return String(value == null ? '' : value).trim().toLowerCase(); }
+
+  // A finished product consumes the same-named material in the same quantity.
+  // If no material has that name, or several do, do not guess.
+  function materialConsumption(records, products, materials) {
+    var productById = {};
+    (products || []).forEach(function (p) { productById[p.id] = p; });
+    var materialsByName = {};
+    (materials || []).forEach(function (m) {
+      var key = nameKey(m.name);
+      if (!key) return;
+      if (!materialsByName[key]) materialsByName[key] = [];
+      materialsByName[key].push(m.id);
+    });
+    var used = {};
+    records.forEach(function (r) {
+      if (r.type !== 'finishedIn') return;
+      var p = productById[r.productId];
+      if (!p) return;
+      var ids = materialsByName[nameKey(p.name)] || [];
+      if (ids.length !== 1) return;
+      used[ids[0]] = (used[ids[0]] || 0) + (Number(r.qty) || 0);
+    });
+    return used;
+  }
+
+  function stockData(records, meta) {
     var materials = {};
     var products = {};
     records.forEach(function (r) {
@@ -94,7 +120,13 @@
       if (r.type === 'finishedIn') { products[r.productId] = products[r.productId] || { in: 0, out: 0 }; products[r.productId].in += Number(r.qty) || 0; }
       if (r.type === 'out') { products[r.productId] = products[r.productId] || { in: 0, out: 0 }; products[r.productId].out += Number(r.qty) || 0; }
     });
-    return { materials: materials, products: products };
+    var consumed = meta ? materialConsumption(records, meta.products, meta.materials) : {};
+    Object.keys(consumed).forEach(function (id) {
+      if (!materials[id]) materials[id] = { in: 0, out: 0 };
+      materials[id].used = consumed[id];
+    });
+    Object.keys(materials).forEach(function (id) { if (materials[id].used === undefined) materials[id].used = 0; });
+    return { materials: materials, products: products, consumed: consumed };
   }
 
   function finishedStock(records, factoryId, productId) {
@@ -107,15 +139,20 @@
     return qty;
   }
 
-  function materialStock(records, factoryId, materialId) {
+  function materialStock(records, factoryId, materialId, meta) {
     var qty = 0;
     records.forEach(function (r) {
       if (r.factoryId !== factoryId || r.materialId !== materialId) return;
       if (r.type === 'materialIn') qty += Number(r.qty) || 0;
       if (r.type === 'materialOut') qty -= Number(r.qty) || 0;
     });
+    if (meta) {
+      var scoped = records.filter(function (r) { return r.factoryId === factoryId; });
+      var consumed = materialConsumption(scoped, meta.products, meta.materials);
+      qty -= Number(consumed[materialId]) || 0;
+    }
     return qty;
   }
 
-  return { outValue: outValue, calc: calc, wageEntries: wageEntries, workItemAmount: workItemAmount, allOutstanding: allOutstanding, monthRecords: monthRecords, stockData: stockData, finishedStock: finishedStock, materialStock: materialStock };
+  return { outValue: outValue, calc: calc, wageEntries: wageEntries, workItemAmount: workItemAmount, allOutstanding: allOutstanding, monthRecords: monthRecords, stockData: stockData, materialConsumption: materialConsumption, finishedStock: finishedStock, materialStock: materialStock };
 });

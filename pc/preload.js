@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('pcSecure', {
 contextBridge.exposeInMainWorld('pcAuth', {
   loadUsers: function () { return ipcRenderer.sendSync('auth:load-sync'); },
   saveUsers: function (users) { return ipcRenderer.sendSync('auth:save-sync', users); },
+  setWindowMode: function (mode, width, height) { ipcRenderer.send('auth:window-mode', mode, width, height); },
   audit: function (entry) { return ipcRenderer.invoke('audit:add', entry); },
   verifyAudit: function () { return ipcRenderer.invoke('audit:verify'); },
   openAudit: function () { return ipcRenderer.invoke('audit:open'); }

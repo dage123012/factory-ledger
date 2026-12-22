@@ -107,9 +107,9 @@
     };
     if (!data.factories.length) throw new Error('no factory');
     var archived = Array.isArray(raw.archivedWages) ? raw.archivedWages.slice() : [];
-    var legacyWages = data.records.filter(function (r) { return r.type === 'wage'; });
+    var legacyWages = data.records.filter(function (r) { return r.type === 'wage' && r.direct !== true; });
     if (legacyWages.length) {
-      data.records = data.records.filter(function (r) { return r.type !== 'wage'; });
+      data.records = data.records.filter(function (r) { return r.type !== 'wage' || r.direct === true; });
       data.archivedWages = archived.concat(legacyWages);
     } else {
       data.archivedWages = archived;
@@ -237,10 +237,22 @@
     return Object.keys(map).map(function (k) { return map[k]; }).filter(function (x) { return Math.abs(x.receivable) > 0.005 || Math.abs(x.received) > 0.005; }).sort(function (a, b) { return (b.receivable - b.received) - (a.receivable - a.received); });
   }
 
-  function stockData() { return LedgerCore.stockData(selectedRecords()); }
+  function stockData() { return LedgerCore.stockData(selectedRecords(), state.data); }
 
   function finishedStock(factoryId, productId) { return LedgerCore.finishedStock(state.data.records, factoryId, productId); }
-  function materialStock(factoryId, materialId) { return LedgerCore.materialStock(state.data.records, factoryId, materialId); }
+  function materialStock(factoryId, materialId) { return LedgerCore.materialStock(state.data.records, factoryId, materialId, state.data); }
+
+  function materialForProduct(productId) {
+    var p = product(productId);
+    if (!p) return null;
+    var key = String(p.name || '').trim().toLowerCase();
+    var matches = state.data.materials.filter(function (m) { return String(m.name || '').trim().toLowerCase() === key; });
+    return matches.length === 1 ? matches[0] : null;
+  }
+  function materialHasUsage(id) {
+    if (state.data.records.some(function (r) { return r.materialId === id; })) return true;
+    try { var usedMap = LedgerCore.materialConsumption(state.data.records, state.data.products, state.data.materials); return (Number(usedMap[id]) || 0) > 0; } catch (err) { return false; }
+  }
 
   function recordTitle(r) {
     if (r.type === 'materialIn') { var m = material(r.materialId); return '入库 · ' + (m ? m.name : '未知原料') + ' · ' + num(r.qty) + ' ' + (m ? m.unit : ''); }
@@ -249,7 +261,7 @@
     if (r.type === 'out') { var po = product(r.productId); return '出库 · ' + (po ? po.name : '未知成品') + ' · ' + num(r.qty) + ' ' + (po ? po.unit : ''); }
     if (r.type === 'receipt') return '客户实收';
     if (r.type === 'expense') return '支出 · ' + (r.category || '其他');
-    if (r.type === 'wage') return '手工工资' + (r.worker ? ' · ' + r.worker : '');
+    if (r.type === 'wage') return '直接填工资' + (r.worker ? ' · ' + r.worker : '');
     if (r.type === 'work') { var wp = product(r.productId); return '记工 · ' + (r.worker || '') + ' · ' + (r.processName || '工序') + ' · ' + num(r.qty) + ' ' + (wp ? wp.unit : ''); }
     return TYPE[r.type] ? TYPE[r.type].label : '记录';
   }
@@ -270,21 +282,32 @@
         var m = material(r.materialId); if (!m) return;
         var key = 'm:' + r.factoryId + ':' + r.materialId;
         balances[key] = (Number(balances[key]) || 0) + (r.type === 'materialIn' ? q : -q);
-        map[r.id] = { kind: '原料', name: m.name, qty: balances[key], unit: m.unit };
+        map[r.id] = { kind: '原料', name: m.name, qty: balances[key], unit: m.unit, key: key };
       } else if (r.type === 'finishedIn' || r.type === 'out') {
         var p = product(r.productId); if (!p) return;
+        if (r.type === 'finishedIn') {
+          var hm = materialForProduct(r.productId);
+          if (hm) {
+            var hk = 'm:' + r.factoryId + ':' + hm.id;
+            balances[hk] = (Number(balances[hk]) || 0) - q;
+          }
+        }
         var pk = 'p:' + r.factoryId + ':' + r.productId;
         balances[pk] = (Number(balances[pk]) || 0) + (r.type === 'finishedIn' ? q : -q);
-        map[r.id] = { kind: '成品', name: p.name, qty: balances[pk], unit: p.unit };
+        map[r.id] = { kind: '成品', name: p.name, qty: balances[pk], unit: p.unit, key: pk };
       }
     });
+    Object.keys(map).forEach(function (id) { map[id].currentQty = balances[map[id].key]; });
     return map;
   }
   function recordSub(r) {
     var bits = [];
     bits.push(factoryName(r.factoryId));
     var after = window.__stockAfter && window.__stockAfter[r.id];
-    if (after) bits.push(after.kind + '库存：' + after.name + ' 剩 ' + num(after.qty) + ' ' + after.unit);
+    if (after) {
+      bits.push(after.kind + '库存：' + after.name + ' 剩 ' + num(after.qty) + ' ' + after.unit);
+      if (after.currentQty !== undefined && Math.abs(after.currentQty - after.qty) > 1e-9) bits.push('现剩 ' + num(after.currentQty) + ' ' + after.unit);
+    }
     if (r.type === 'finishedIn' && workWageTotal(r) > 0) bits.push('工序工资 ' + money(workWageTotal(r)));
     if (r.note) bits.push(r.note);
     return bits.join(' · ');
@@ -336,8 +359,8 @@
     var stock = stockData();
     var rows = '';
     state.data.materials.forEach(function (m) {
-      var row = stock.materials[m.id] || { in: 0, out: 0 };
-      var q = (Number(row.in) || 0) - (Number(row.out) || 0);
+      var row = stock.materials[m.id] || { in: 0, out: 0, used: 0 };
+      var q = (Number(row.in) || 0) - (Number(row.out) || 0) - (Number(row.used) || 0);
       if (q !== 0) rows += '<div class="nav-stock-row' + (q < 0 ? ' negative' : '') + '"><span>' + esc('原料 · ' + m.name) + '</span><b>' + esc(num(q)) + ' ' + esc(m.unit) + '</b></div>';
     });
     state.data.products.forEach(function (p) {
@@ -429,8 +452,11 @@
       var q = Number(r.qty) || 0;
       if (r.type === 'materialIn') stockMats[r.materialId] = (Number(stockMats[r.materialId]) || 0) + q;
       else if (r.type === 'materialOut') stockMats[r.materialId] = (Number(stockMats[r.materialId]) || 0) - q;
-      else if (r.type === 'finishedIn') stockProds[r.productId] = (Number(stockProds[r.productId]) || 0) + q;
-      else if (r.type === 'out') stockProds[r.productId] = (Number(stockProds[r.productId]) || 0) - q;
+      else if (r.type === 'finishedIn') {
+        stockProds[r.productId] = (Number(stockProds[r.productId]) || 0) + q;
+        var hm = materialForProduct(r.productId);
+        if (hm) stockMats[hm.id] = (Number(stockMats[hm.id]) || 0) - q;
+      } else if (r.type === 'out') stockProds[r.productId] = (Number(stockProds[r.productId]) || 0) - q;
     }
     var firstDay = state.yearMonth + '-01';
     selectedRecords().forEach(function (r) { if (String(r.date || '') < firstDay) applyStockMovements(r); });
@@ -622,7 +648,7 @@
   }
 
   function renderLedger() {
-    var types = [['all', '全部'], ['materialIn', '入库'], ['finishedIn', '成品'], ['out', '出库'], ['receipt', '实收'], ['expense', '支出'], ['work', '记工']];
+    var types = [['all', '全部'], ['materialIn', '入库'], ['finishedIn', '成品'], ['out', '出库'], ['receipt', '实收'], ['expense', '支出'], ['work', '记工'], ['wage', '工资']];
     var ledgerDate = state.ledgerDate;
     var query = String(state.ledgerSearch || '').trim().toLowerCase();
     var filtered = monthRecords(selectedRecords()).filter(function (r) {
@@ -670,14 +696,16 @@
       var materialSnapshots = {};
       var materialBalance = {};
       selectedRecords().slice().sort(function (a, b) { return a.date === b.date ? (a.createdAt || 0) - (b.createdAt || 0) : (a.date < b.date ? -1 : 1); }).forEach(function (r) {
-        if (r.type !== 'materialIn' && r.type !== 'materialOut') return;
         var q = Number(r.qty) || 0;
         if (r.type === 'materialIn') {
           var before = Number(materialBalance[r.materialId]) || 0;
           materialBalance[r.materialId] = before + q;
           materialSnapshots[r.id] = { before: before, qty: q, after: materialBalance[r.materialId] };
-        } else {
+        } else if (r.type === 'materialOut') {
           materialBalance[r.materialId] = (Number(materialBalance[r.materialId]) || 0) - q;
+        } else if (r.type === 'finishedIn') {
+          var hm = materialForProduct(r.productId);
+          if (hm) materialBalance[hm.id] = (Number(materialBalance[hm.id]) || 0) - q;
         }
       });
       head = '<th>日期</th><th>工厂</th><th>原料</th><th class="num">原先库存</th><th class="num">本次进来</th><th class="num">进来后剩余</th><th>客户</th><th>备注</th>';
@@ -735,9 +763,11 @@
       if (r.type === 'out') outCount += 1;
     });
     var materialHtml = state.data.materials.map(function (m) {
-      var row = s.materials[m.id] || { in: 0, out: 0 };
-      var q = row.in - row.out;
-      return '<div class="stock-item"><div><b>' + esc(m.name) + '</b><span>累计入库 ' + esc(num(row.in)) + ' ' + esc(m.unit) + '</span></div><div class="stock-qty"><strong class="' + (q < 0 ? 'negative' : '') + '">剩余 ' + esc(num(q)) + ' ' + esc(m.unit) + '</strong></div></div>';
+      var row = s.materials[m.id] || { in: 0, out: 0, used: 0 };
+      var used = Number(row.used) || 0;
+      var q = row.in - (Number(row.out) || 0) - used;
+      var detail = '累计入库 ' + esc(num(row.in)) + ' ' + esc(m.unit) + (used ? ' · 成品扣减 ' + esc(num(used)) + ' ' + esc(m.unit) : '') + (Number(row.out) ? ' · 退料 ' + esc(num(row.out)) + ' ' + esc(m.unit) : '');
+      return '<div class="stock-item"><div><b>' + esc(m.name) + '</b><span>' + detail + '</span></div><div class="stock-qty"><strong class="' + (q < 0 ? 'negative' : '') + '">剩余 ' + esc(num(q)) + ' ' + esc(m.unit) + '</strong></div></div>';
     }).join('');
     var productHtml = state.data.products.map(function (p) {
       var row = s.products[p.id] || { in: 0, out: 0 };
@@ -767,7 +797,7 @@
     }).join('');
     $('#main').innerHTML = '<div class="page-title"><h1>库存</h1><span>' + (state.factoryId === 'all' ? '四厂合计' : factoryName(state.factoryId)) + ' · ' + esc(monthLabel()) + '</span></div>' +
       '<div class="mini-grid" style="margin-bottom:14px"><div class="mini"><span>入库 · 本期</span><b>' + esc(materialInCount) + ' 笔</b></div><div class="mini"><span>成品 · 本期</span><b>' + esc(finishedInCount) + ' 笔</b></div><div class="mini gold"><span>出库 · 本期</span><b>' + esc(outCount) + ' 笔</b></div></div>' +
-      '<div class="stock-group"><h2>入库 <small>客户来料结存</small></h2>' + (materialHtml || '<div class="empty">还没有入库，点右下角 + 记一笔</div>') + '</div>' +
+      '<div class="stock-group"><h2>入库 <small>客户来料结存 · 成品按同名扣原料</small></h2>' + (materialHtml || '<div class="empty">还没有入库，点右下角 + 记一笔</div>') + '</div>' +
       '<div class="stock-group"><h2>成品 <small>加工完成，等出库</small></h2>' + (productHtml || '<div class="empty">还没有成品，点右下角 + 记一笔</div>') + '</div>' +
       '<div class="stock-group"><h2>出库 <small>本期交给客户</small></h2>' + (outHtml || '<div class="empty">还没有出库记录</div>') + '</div>' + movePanel;
   }
@@ -835,7 +865,7 @@
       '<div class="panel"><div class="panel-head"><div><h2>客户累计</h2><p>' + esc(state.data.client || '客户') + (state.factoryId === 'all' ? ' · 四厂合计' : ' · ' + esc(factoryName(state.factoryId))) + '</p></div></div><div class="table-wrap"><table><thead><tr><th>客户</th><th class="num">累计应收</th><th class="num">累计实收</th><th class="num">未收</th></tr></thead><tbody>' +
       '<tr><td>' + esc(state.data.client || '客户') + '</td><td class="num">' + esc(money(client.receivable)) + '</td><td class="num">' + esc(money(client.received)) + '</td><td class="num ' + (client.unpaid > 0 ? 'negative' : '') + '">' + esc(money(client.unpaid)) + '</td></tr>' +
       '</tbody></table></div></div>' +
-      '<div class="panel"><div class="panel-head"><div><h2>' + esc(monthLabel()) + '工资明细</h2><p>工序工资 + 手工工资；手工只用于补发/扣款</p></div></div><div class="table-wrap"><table><thead><tr><th>工人</th><th class="num">工序工资</th><th class="num">手工工资</th><th class="num">合计</th></tr></thead><tbody>' +
+      '<div class="panel"><div class="panel-head"><div><h2>' + esc(monthLabel()) + '工资明细</h2><p>工序工资 + 直接填工资</p></div></div><div class="table-wrap"><table><thead><tr><th>工人</th><th class="num">工序工资</th><th class="num">直接填工资</th><th class="num">合计</th></tr></thead><tbody>' +
       (workerRows || '<tr><td colspan="4" class="empty">本期还没有工资</td></tr>') + '</tbody></table></div></div>' +
       '<div class="panel"><div class="panel-head"><div><h2>' + esc(monthLabel()) + '工序工资明细</h2><p>成品入库下面的工序 · 工人 · 数量 · 金额</p></div></div><div class="table-wrap"><table><thead><tr><th>工人</th><th>工厂</th><th>成品</th><th>工序</th><th class="num">数量</th><th class="num">单价</th><th class="num">金额</th></tr></thead><tbody>' +
       (workDetailRows || '<tr><td colspan="7" class="empty">本期还没有工序工资</td></tr>') +
@@ -875,7 +905,7 @@
         if (String(r.date || '').slice(0, 7) === state.yearMonth) work.push(wi);
       }
       if (r.type === 'wage' && r.worker === name) {
-        var m = { date: r.date, amount: Number(r.amount) || 0, note: r.note || '' };
+        var m = { recordId: r.id, date: r.date, factoryId: r.factoryId, amount: Number(r.amount) || 0, note: r.note || '' };
         allManual.push(m);
         if (String(r.date || '').slice(0, 7) === state.yearMonth) manual.push(m);
       }
@@ -905,11 +935,14 @@
     function dateLabel(date) { var d = new Date(String(date) + 'T00:00:00'); return isNaN(d.getTime()) ? String(date) : (d.getMonth() + 1) + '月' + d.getDate() + '日'; }
     var viewWork = day ? selected.allWork.filter(function (x) { return x.date === day; }) : selected.work;
     var viewWorkTotal = viewWork.reduce(function (s, x) { return s + x.amount; }, 0);
+    var viewManual = day ? selected.allManual.filter(function (x) { return x.date === day; }) : selected.manual;
+    var viewManualTotal = viewManual.reduce(function (s, x) { return s + x.amount; }, 0);
+    var viewTotal = viewWorkTotal + viewManualTotal;
     var periodWord = day ? '当天' : '本月';
     var periodLabel = day ? dateLabel(day) + ' ' + weekday(day) : monthLabel();
     var list = workers.map(function (w) {
       var s = workerStats(w.name);
-      return '<button class="worker-list-item ' + (w.name === selectedName ? 'active' : '') + '" data-worker-name="' + esc(w.name) + '"><span class="worker-avatar">' + esc(w.name.slice(0, 1)) + '</span><span class="worker-list-main"><b>' + esc(w.name) + '</b><small>' + esc(s.count) + ' 条工序 · 本月' + (workerFactoryId(w) ? '' : ' · 未分厂') + '</small></span><strong>' + esc(money(s.monthWork)) + '</strong></button>';
+      return '<button class="worker-list-item ' + (w.name === selectedName ? 'active' : '') + '" data-worker-name="' + esc(w.name) + '"><span class="worker-avatar">' + esc(w.name.slice(0, 1)) + '</span><span class="worker-list-main"><b>' + esc(w.name) + '</b><small>' + esc(s.count) + ' 条工序 · 本月' + (workerFactoryId(w) ? '' : ' · 未分厂') + '</small></span><strong>' + esc(money(s.monthTotal)) + '</strong></button>';
     }).join('');
     var dayMap = {};
     function dayGroup(date) {
@@ -917,6 +950,7 @@
       return dayMap[date];
     }
     viewWork.forEach(function (x) { var g = dayGroup(x.date); g.work.push(x); g.total += x.amount; });
+    viewManual.forEach(function (x) { var g = dayGroup(x.date); g.manual.push(x); g.total += x.amount; });
     var days = Object.keys(dayMap).sort().reverse();
     var dayHtml = days.map(function (date) {
       var g = dayMap[date];
@@ -924,9 +958,12 @@
         var p = product(x.productId);
         return '<div class="day-item"><div class="day-item-main"><b>' + esc(x.processName) + '</b><span>' + esc(p ? p.name : '未知成品') + ' · ' + esc(num(x.qty)) + ' ' + (p ? esc(p.unit) : '') + ' × ' + esc(rateMoney(x.rate)) + '</span></div><div class="day-item-side"><strong>' + esc(money(x.amount)) + '</strong><button class="add-mini day-edit" data-edit-work="' + esc(x.recordId) + '" data-work-item="' + esc(x.itemId || '') + '">改</button><button class="add-mini day-edit danger-text" data-delete-worker-work="' + esc(x.recordId) + '" data-work-item="' + esc(x.itemId || '') + '">删</button></div></div>';
       }).join('');
+      rows += g.manual.map(function (x) {
+        return '<div class="day-item"><div class="day-item-main"><b>直接填工资</b><span>' + esc(x.note || '不按工序，直接填金额') + '</span></div><div class="day-item-side"><strong>' + esc(money(x.amount)) + '</strong><button class="add-mini day-edit" data-record="' + esc(x.recordId) + '">看</button></div></div>';
+      }).join('');
       return '<div class="day-card"><div class="day-head"><div class="day-date"><b>' + esc(dateLabel(date)) + '</b><span>' + esc(weekday(date)) + '</span></div><strong>' + esc(money(g.total)) + '</strong></div><div class="day-items">' + rows + '</div></div>';
     }).join('');
-    var dailyPanel = '<div class="panel worker-daily"><div class="panel-head"><div><h2>' + (day ? '这天做了什么' : '每天做了什么') + '</h2><p>应发到分 · 实发整数</p></div></div><div class="day-list">' + (dayHtml || '<div class="empty">这段时间还没有记工</div>') + '</div></div>';
+    var dailyPanel = '<div class="panel worker-daily"><div class="panel-head"><div><h2>' + (day ? '这天做了什么' : '每天做了什么') + '</h2><p>工序记工 + 直接填工资 · 应发到分 · 实发整数</p></div></div><div class="day-list">' + (dayHtml || '<div class="empty">这段时间还没有记工</div>') + '</div></div>';
     var processes = state.data.processes || [];
     var priceList = processes.length ? '<div class="price-list">' + processes.map(function (p) { return '<div class="price-item"><b>' + esc(p.name) + '</b><span>' + esc(rateMoney(p.price)) + ' / 件' + (p.rates && Object.keys(p.rates).length ? ' · 成品另价' : '') + '</span></div>'; }).join('') + '</div>' : '<div class="price-empty">还没有工序工价</div>';
     var pricePanel = '<div class="panel price-panel"><div class="panel-head"><div><h2>工序工价</h2><p>每件多少钱</p></div><button class="add-mini" data-action="quick-add-process">＋ 添加工序工价</button></div>' + priceList + '</div>';
@@ -934,12 +971,12 @@
     var payRows = payInfo.list.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).map(function (p) {
       return '<div class="pay-item"><span class="pay-date">' + esc(p.date) + '</span><span class="pay-note">' + esc(p.note || '工资发放') + '</span><strong>' + esc(payoutMoney(p.amount)) + '</strong><button class="add-mini danger-text" data-delete-wage-pay="' + esc(p.id) + '">删</button></div>';
     }).join('');
-    var payPanel = '<div class="panel pay-panel"><div class="panel-head"><div><h2>工资发放</h2><p>本月应发 ' + esc(money(payInfo.stats.monthWork)) + ' · 实发整数 ' + esc(payoutMoney(payInfo.payable)) + '</p></div><div class="pay-actions"><button class="add-mini" data-pay-wage-for="' + esc(selectedName) + '">＋ 记发放</button><button class="add-mini" data-print-wage-slip="' + esc(selectedName) + '">打印工资条</button><button class="add-mini" data-export-wage-slip="' + esc(selectedName) + '">导出工资条</button></div></div><div class="pay-summary"><div><span>已发</span><b>' + esc(payoutMoney(payInfo.paid)) + '</b></div><div><span>未发</span><b>' + esc(payoutMoney(payInfo.remaining)) + '</b></div></div>' + (payRows ? '<div class="pay-list">' + payRows + '</div>' : '') + '</div>';
+    var payPanel = '<div class="panel pay-panel"><div class="panel-head"><div><h2>工资发放</h2><p>本月应发 ' + esc(money(payInfo.stats.monthTotal)) + ' · 实发整数 ' + esc(payoutMoney(payInfo.payable)) + '</p></div><div class="pay-actions"><button class="add-mini" data-pay-wage-for="' + esc(selectedName) + '">＋ 记发放</button><button class="add-mini" data-print-wage-slip="' + esc(selectedName) + '">打印工资条</button><button class="add-mini" data-export-wage-slip="' + esc(selectedName) + '">导出工资条</button></div></div><div class="pay-summary"><div><span>已发</span><b>' + esc(payoutMoney(payInfo.paid)) + '</b></div><div><span>未发</span><b>' + esc(payoutMoney(payInfo.remaining)) + '</b></div></div>' + (payRows ? '<div class="pay-list">' + payRows + '</div>' : '') + '</div>';
     var filterBar = '<div class="worker-filter"><span>查看</span><button class="worker-period ' + (day ? '' : 'active') + '" data-worker-date="">本月</button><input type="date" id="worker-date" value="' + esc(day) + '" max="' + today + '" aria-label="选日期"><span class="worker-filter-note">选日期后只看当天</span></div>';
     $('#main').innerHTML = '<div class="page-title"><h1>员工</h1><span>' + esc(day || monthLabel()) + ' · ' + workers.length + ' 人</span></div>' + filterBar +
       '<div class="worker-layout"><aside class="panel worker-side"><div class="panel-head"><div><h2>员工</h2><p>按人记账</p></div><button class="add-mini" data-action="open-master">管理</button></div><div class="worker-list">' + list + '</div><div class="worker-side-foot"><button class="add-mini" data-action="quick-add-worker">＋ 添加员工</button></div></aside>' +
-      '<section class="worker-detail"><div class="worker-detail-head"><div><h2>' + esc(selectedName) + '</h2><p>' + esc(periodLabel) + '</p></div><div class="worker-head-actions"><button class="add-mini" data-add-work-for="' + esc(selectedName) + '">＋ 记工</button><button class="add-mini" data-action="batch-work">批量记工</button><button class="add-mini" data-copy-last-work="' + esc(selectedName) + '">复制上一条</button><span class="worker-total-wrap"><span class="worker-total">' + esc(money(viewWorkTotal)) + '</span><small class="worker-payout">' + esc(periodWord) + '实发 ' + esc(payoutMoney(viewWorkTotal)) + '</small></span></div></div>' +
-      '<div class="mini-grid worker-summary" style="margin-bottom:14px"><div class="mini"><span>' + periodWord + '工序工资</span><b>' + esc(money(viewWorkTotal)) + '</b></div><div class="mini gold"><span>累计工资</span><b>' + esc(money(selected.allWorkTotal)) + '</b></div></div>' +
+      '<section class="worker-detail"><div class="worker-detail-head"><div><h2>' + esc(selectedName) + '</h2><p>' + esc(periodLabel) + '</p></div><div class="worker-head-actions"><button class="add-mini" data-add-work-for="' + esc(selectedName) + '">＋ 记工</button><button class="add-mini" data-direct-wage-for="' + esc(selectedName) + '">＋ 直接填工资</button><button class="add-mini" data-action="batch-work">批量记工</button><button class="add-mini" data-copy-last-work="' + esc(selectedName) + '">复制上一条</button><span class="worker-total-wrap"><span class="worker-total">' + esc(money(viewTotal)) + '</span><small class="worker-payout">' + esc(periodWord) + '实发 ' + esc(payoutMoney(viewTotal)) + '</small></span></div></div>' +
+      '<div class="mini-grid worker-summary" style="margin-bottom:14px"><div class="mini"><span>' + periodWord + '工序工资</span><b>' + esc(money(viewWorkTotal)) + '</b></div><div class="mini"><span>' + periodWord + '直接填工资</span><b>' + esc(money(viewManualTotal)) + '</b></div><div class="mini gold"><span>' + periodWord + '工资合计</span><b>' + esc(money(viewTotal)) + '</b></div><div class="mini"><span>累计工资</span><b>' + esc(money(selected.allTotal)) + '</b></div></div>' +
       payPanel + pricePanel + dailyPanel + '</section></div>';
   }
   function render() {
@@ -975,12 +1012,13 @@
 
   function field(label, html) { return '<div class="field"><label>' + label + '</label>' + html + '</div>'; }
 
-  function openForm(type) {
+  function openForm(type, preset) {
     if (!canEdit) { toast('当前账号只能查看'); return; }
-    var defaultFactory = state.factoryId === 'all' ? allowedFactories()[0].id : state.factoryId;
-    var formDate = state.yearMonth === thisMonth ? today : state.yearMonth + '-01';
+    preset = preset || {};
+    var defaultFactory = preset.factoryId || (state.factoryId === 'all' ? allowedFactories()[0].id : state.factoryId);
+    var formDate = preset.date || (state.yearMonth === thisMonth ? today : state.yearMonth + '-01');
     var body = '';
-    var title = type === 'wage' ? '手工工资 / 补发' : TYPE[type].label;
+    var title = type === 'wage' ? '直接填工资' : TYPE[type].label;
     if (type === 'materialIn' || type === 'materialOut') {
       body = field('工厂', '<select name="factoryId">' + factoryOptions(defaultFactory) + '</select>') +
         field('日期', '<input type="date" name="date" value="' + formDate + '" max="' + today + '">') +
@@ -1008,9 +1046,9 @@
     } else if (type === 'wage') {
       body = field('工厂', '<select name="factoryId">' + factoryOptions(defaultFactory) + '</select>') +
         field('日期', '<input type="date" name="date" value="' + formDate + '" max="' + today + '">') +
-        '<p class="form-hint">工序工资在成品入库下面记。这里只记补发、扣款、日薪；和工序工资会叠加。</p>' +
-        field('员工', '<select name="worker">' + workerOptions('') + '</select>') +
-        field('手工工资 / 补发金额', '<input type="number" name="amount" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00">') +
+        '<p class="form-hint">不按工序记件时，可以直接填这个员工的工资。会算进本月应发、工资支出，也可以在工资发放里记发放。</p>' +
+        field('员工', '<select name="worker">' + workerOptions(preset.worker || '') + '</select>') +
+        field('直接填工资金额', '<input type="number" name="amount" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00">') +
         field('备注', '<textarea name="note" placeholder="可不填"></textarea>');
     }
     openSheet('<div class="sheet-head"><h2>' + esc(title) + '</h2></div>' +
@@ -1022,6 +1060,11 @@
       form.querySelector('[name="qty"]').addEventListener('input', updateOutHint);
       updateOutHint();
     }
+  }
+  function openDirectWage(workerName) {
+    var w = (state.data.workers || []).find(function (x) { return x.name === workerName; });
+    if (!w) { toast('先添加员工'); return; }
+    openForm('wage', { worker: w.name, factoryId: workerFactoryId(w), date: state.workerDate || undefined });
   }
   function updateOutHint() {
     var form = $('#record-form'); if (!form) return;
@@ -1059,7 +1102,8 @@
     } else if (type === 'wage') {
       rec.worker = String(fd.get('worker') || '').trim();
       rec.amount = Number(fd.get('amount'));
-      if (!rec.worker) err = '请填写工人姓名';
+      rec.direct = true;
+      if (!rec.worker) err = '请选择员工';
       if (!(rec.amount > 0)) err = '工资金额要大于 0';
     }
     if (err) { $('#form-error').textContent = err; return; }
@@ -1068,7 +1112,7 @@
       var dupWage = state.data.records.find(function (x) {
         return x.type === 'wage' && x.factoryId === factoryId && x.date === rec.date && String(x.worker || '').trim() === rec.worker;
       });
-      if (dupWage && !confirm('同厂、同一天、同一工人已经有一笔工资 ' + money(dupWage.amount) + '，还要再记一笔吗？')) return;
+      if (dupWage && !confirm('同厂、同一天、同一员工已经有一笔直接填工资 ' + money(dupWage.amount) + '，还要再记一笔吗？')) return;
       var wageMonth = String(rec.date || '').slice(0, 7);
       var pieceTotal = 0;
       state.data.records.forEach(function (x) {
@@ -1077,7 +1121,7 @@
           if (String(w.worker || '').trim() === rec.worker) pieceTotal += LedgerCore.workItemAmount(w);
         });
       });
-      if (pieceTotal > 0 && !confirm('该工人本月已有工序工资 ' + money(pieceTotal) + '。再记手工工资会叠加，确定这是补发/扣款吗？')) return;
+      if (pieceTotal > 0 && !confirm('该员工本月已有工序工资 ' + money(pieceTotal) + '。再记直接填工资会叠加，确定还要记吗？')) return;
     }
 
     if (type === 'out') {
@@ -1123,6 +1167,7 @@
       '<div class="settings-section"><h3>电脑备份</h3><div class="action-list"><button data-action="backup-now"><span>本</span>立即备份到电脑</button><button data-action="open-backup"><span>夹</span>打开备份文件夹</button><button data-action="restore-backup"><span>恢</span>从加密备份恢复</button></div><p class="form-hint">账本和备份在 文档\厂记电脑数据，不在程序目录；删除程序也不会删账。每次保存自动加密备份，保留最近 30 份。</p></div>' +
       '<div class="settings-section"><h3>同步与日志</h3><div class="action-list"><button data-action="choose-watch"><span>夹</span>选择同步文件夹</button><button data-action="open-audit"><span>志</span>打开操作日志</button><button data-action="verify-audit"><span>验</span>校验操作日志</button></div><p class="form-hint">同步文件夹只识别其中的 JSON 备份，导入前会确认。</p></div>' +
       '<div class="settings-section"><h3>数据</h3><div class="action-list"><button data-action="export-excel"><span>表</span>导出表格（Excel）</button><button data-action="export-json"><span>备</span>导出 JSON 备份</button><button data-action="import-json"><span>导</span>导入 JSON 备份</button><button class="danger" data-action="clear-data"><span>清</span>清空全部流水</button></div></div>' +
+      '<div class="settings-section"><h3>登录</h3><div class="item-row"><span>当前账号：' + esc(window.__authUser || '') + '</span><span class="catalog-actions"><button class="add-mini" data-action="change-password">修改密码</button><button class="add-mini" data-action="logout">退出登录</button></span></div></div>' +
       '<p class="form-hint">四个厂分开核算；一个成品一个固定工价。更新只替换程序，不覆盖本机账本；启动时自动读取本机已有数据。示例数据可以清空后再录自己的。</p>');
   }
 
@@ -1146,7 +1191,7 @@
     var add = '';
     if (state.masterTab === 'materials') {
       rows = (state.data.materials || []).map(function (m) {
-        var used = state.data.records.some(function (r) { return r.materialId === m.id; });
+        var used = materialHasUsage(m.id);
         var stateNote = m.archived ? '已隐藏，历史保留' : (used ? '已有流水' : '可选');
         return '<div class="item-row"><span><b>' + esc(m.name) + '</b> <small>' + esc(m.unit + ' · ' + stateNote) + '</small></span><span class="catalog-actions"><button class="add-mini" data-edit-material="' + esc(m.id) + '">改</button>' + (m.archived ? '<button class="add-mini" data-restore-material="' + esc(m.id) + '">恢复</button>' : '<button class="add-mini danger-text" data-delete-material="' + esc(m.id) + '">删</button>') + '</span></div>';
       }).join('');
@@ -1197,20 +1242,20 @@
       return '<tr><td>' + esc(x.date) + '</td><td>' + esc(p ? p.name : '未知成品') + '</td><td>' + esc(x.processName) + '</td><td class="num">' + esc(num(x.qty)) + '</td><td class="num">' + esc(rateMoney(x.rate)) + '</td><td class="num">' + esc(money(x.amount)) + '</td></tr>';
     }).join('');
     var manualRows = monthManual.map(function (x) {
-      return '<tr><td>' + esc(x.date) + '</td><td>手工工资 / 补发</td><td class="num">' + esc(money(x.amount)) + '</td><td>' + esc(x.note || '') + '</td></tr>';
+      return '<tr><td>' + esc(x.date) + '</td><td>直接填工资</td><td class="num">' + esc(money(x.amount)) + '</td><td>' + esc(x.note || '') + '</td></tr>';
     }).join('');
     openSheet('<div class="sheet-head"><h2>员工 · ' + esc(workerName) + '</h2><button class="add-mini" data-master-tab="workers">返回员工</button></div>' +
-      '<div class="mini-grid" style="margin-bottom:14px"><div class="mini"><span>本月工序工资</span><b>' + esc(money(totalWork)) + '</b></div><div class="mini"><span>本月手工工资</span><b>' + esc(money(totalManual)) + '</b></div><div class="mini gold"><span>本月合计</span><b>' + esc(money(totalWork + totalManual)) + '</b></div></div>' +
+      '<div class="mini-grid" style="margin-bottom:14px"><div class="mini"><span>本月工序工资</span><b>' + esc(money(totalWork)) + '</b></div><div class="mini"><span>本月直接填工资</span><b>' + esc(money(totalManual)) + '</b></div><div class="mini gold"><span>本月合计</span><b>' + esc(money(totalWork + totalManual)) + '</b></div></div>' +
       '<div class="panel"><div class="panel-head"><div><h2>' + esc(monthLabel()) + ' 做了什么</h2><p>成品 · 工序 · 数量 · 单价 · 工资</p></div></div><div class="table-wrap"><table><thead><tr><th>日期</th><th>成品</th><th>工序</th><th class="num">数量</th><th class="num">单价</th><th class="num">工资</th></tr></thead><tbody>' +
       (workRows || '<tr><td colspan="6" class="empty">本月还没有工序记录</td></tr>') + '</tbody></table></div></div>' +
-      '<div class="panel"><div class="panel-head"><div><h2>手工工资 / 补发</h2><p>只用于补发、扣款、日薪</p></div></div><div class="table-wrap"><table><thead><tr><th>日期</th><th>类型</th><th class="num">金额</th><th>备注</th></tr></thead><tbody>' +
-      (manualRows || '<tr><td colspan="4" class="empty">本月还没有手工工资</td></tr>') + '</tbody></table></div></div>');
+      '<div class="panel"><div class="panel-head"><div><h2>直接填工资</h2><p>不按工序，直接填金额</p></div></div><div class="table-wrap"><table><thead><tr><th>日期</th><th>类型</th><th class="num">金额</th><th>备注</th></tr></thead><tbody>' +
+      (manualRows || '<tr><td colspan="4" class="empty">本月还没有直接填工资</td></tr>') + '</tbody></table></div></div>');
     $('#sheet').classList.add('sheet-wide');
   }
   function removeMaterialSafely(id) {
     var m = state.data.materials.find(function (x) { return x.id === id; });
     if (!m) return null;
-    var used = state.data.records.some(function (r) { return r.materialId === id; });
+    var used = materialHasUsage(id);
     if (used) {
       if (!confirm('「' + m.name + '」已经有流水，不能彻底删除。\n\n要把它隐藏吗？隐藏后新增入库不再出现，历史流水和库存仍保留，以后可以恢复。')) return null;
       m.archived = true;
@@ -1302,7 +1347,9 @@
       var values = {};
       Array.prototype.forEach.call(form.querySelectorAll('input, select'), function (input) { values[input.name] = input.value; });
       var ok = opts.onSubmit(values, setError, close);
-      if (ok !== false) close();
+      if (ok && typeof ok.then === 'function') {
+        ok.then(function (result) { if (result !== false) close(); }, function (err) { setError(String(err && err.message || err)); });
+      } else if (ok !== false) close();
     });
     var first = form.querySelector('input, select');
     if (first) { first.focus(); if (first.select) first.select(); }
@@ -1523,13 +1570,13 @@
     var stats = workerStats(workerName);
     var list = (state.data.wagePays || []).filter(function (p) { return p.worker === workerName && p.month === state.yearMonth; });
     var paid = list.reduce(function (sum, p) { return sum + (Number(p.amount) || 0); }, 0);
-    var payable = Math.round(Number(stats.monthWork) || 0);
+    var payable = Math.round(Number(stats.monthTotal) || 0);
     return { stats: stats, list: list, paid: paid, payable: payable, remaining: Math.max(0, payable - paid) };
   }
 
   function payWage(workerName) {
     var info = getWagePayInfo(workerName);
-    if (info.remaining <= 0) { toast(info.payable > 0 ? '本月工资已经结清' : '本月还没有工序工资'); return; }
+    if (info.remaining <= 0) { toast(info.payable > 0 ? '本月工资已经结清' : '本月还没有工资'); return; }
     openEditor({
       title: '记工资发放 · ' + workerName,
       fields: [
@@ -1570,6 +1617,10 @@
       var p = product(x.productId);
       return [x.date, factoryName(x.factoryId), p ? p.name : '未知成品', x.processName, Number(x.qty) || 0, Number(x.rate) || 0, Number(x.amount) || 0];
     });
+    (info.stats.manual || []).forEach(function (x) {
+      rows.push([x.date, factoryName(x.factoryId || workerFactoryId(w) || state.factoryId), '—', '直接填工资', '', '', Number(x.amount) || 0]);
+    });
+    rows.sort(function (a, b) { return a[0] === b[0] ? 0 : (a[0] < b[0] ? -1 : 1); });
     return { info: info, worker: workerName, factory: factory, rows: rows };
   }
 
@@ -1577,7 +1628,7 @@
     var c = wageSlipContext(workerName);
     var dateLabel = state.yearMonth.slice(0, 4) + '年' + state.yearMonth.slice(5, 7) + '月';
     var rows = c.rows.map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td>' + esc(x[1]) + '</td><td>' + esc(x[2]) + '</td><td>' + esc(x[3]) + '</td><td class="num">' + esc(num(x[4])) + '</td><td class="num">' + esc(rateMoney(x[5])) + '</td><td class="num">' + esc(money(x[6])) + '</td></tr>'; }).join('');
-    var html = '<!doctype html><html><head><meta charset="utf-8"><title>工资条 · ' + esc(workerName) + '</title><style>body{font-family:"Microsoft YaHei",Arial,sans-serif;color:#1a2a35;padding:24px;}h1{font-size:22px;margin:0 0 4px;}p{margin:4px 0;color:#5d6b74;font-size:13px;}table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13px;}th,td{border:1px solid #cfd8df;padding:7px 8px;text-align:left;}th{background:#f0f4f7;}.num{text-align:right;white-space:nowrap;}.sum{margin-top:10px;font-size:14px;line-height:1.9;}.sum b{font-size:16px;}@media print{body{padding:10mm;}}</style></head><body><h1>员工工资条</h1><p>' + esc(c.worker) + ' · ' + esc(c.factory) + ' · ' + esc(dateLabel) + '</p><table><thead><tr><th>日期</th><th>工厂</th><th>成品</th><th>工序</th><th class="num">数量</th><th class="num">单价</th><th class="num">应发工资</th></tr></thead><tbody>' + (rows || '<tr><td colspan="7">本月还没有记工</td></tr>') + '</tbody></table><div class="sum">应发工资合计：<b>' + esc(money(c.info.stats.monthWork)) + '</b><br>实发整数：<b>' + esc(payoutMoney(c.info.payable)) + '</b><br>已发：' + esc(payoutMoney(c.info.paid)) + '　未发：' + esc(payoutMoney(c.info.remaining)) + '</div><p>打印日期：' + esc(today) + '</p></body></html>';
+    var html = '<!doctype html><html><head><meta charset="utf-8"><title>工资条 · ' + esc(workerName) + '</title><style>body{font-family:"Microsoft YaHei",Arial,sans-serif;color:#1a2a35;padding:24px;}h1{font-size:22px;margin:0 0 4px;}p{margin:4px 0;color:#5d6b74;font-size:13px;}table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13px;}th,td{border:1px solid #cfd8df;padding:7px 8px;text-align:left;}th{background:#f0f4f7;}.num{text-align:right;white-space:nowrap;}.sum{margin-top:10px;font-size:14px;line-height:1.9;}.sum b{font-size:16px;}@media print{body{padding:10mm;}}</style></head><body><h1>员工工资条</h1><p>' + esc(c.worker) + ' · ' + esc(c.factory) + ' · ' + esc(dateLabel) + '</p><table><thead><tr><th>日期</th><th>工厂</th><th>成品</th><th>工序</th><th class="num">数量</th><th class="num">单价</th><th class="num">应发工资</th></tr></thead><tbody>' + (rows || '<tr><td colspan="7">本月还没有记工</td></tr>') + '</tbody></table><div class="sum">工序工资：' + esc(money(c.info.stats.monthWork)) + '　直接填工资：' + esc(money(c.info.stats.monthManual)) + '<br>应发工资合计：<b>' + esc(money(c.info.stats.monthTotal)) + '</b><br>实发整数：<b>' + esc(payoutMoney(c.info.payable)) + '</b><br>已发：' + esc(payoutMoney(c.info.paid)) + '　未发：' + esc(payoutMoney(c.info.remaining)) + '</div><p>打印日期：' + esc(today) + '</p></body></html>';
     var frame = document.createElement('iframe');
     frame.style.position = 'fixed'; frame.style.left = '-9999px'; frame.style.top = '0'; frame.style.width = '900px'; frame.style.height = '700px';
     document.body.appendChild(frame);
@@ -1596,7 +1647,7 @@
     var c = wageSlipContext(workerName);
     var dateLabel = state.yearMonth.slice(0, 4) + '年' + state.yearMonth.slice(5, 7) + '月';
     var rows = [['员工工资条'], [c.worker, c.factory, dateLabel], [], ['日期', '工厂', '成品', '工序', '数量', '单价', '应发工资']].concat(c.rows.map(function (x) { return [x[0], x[1], x[2], x[3], x[4], x[5], x[6]]; })).concat([
-      [], ['应发工资合计', c.info.stats.monthWork], ['实发整数', c.info.payable], ['已发', c.info.paid], ['未发', c.info.remaining]
+      [], ['工序工资合计', c.info.stats.monthWork], ['直接填工资合计', c.info.stats.monthManual], ['应发工资合计', c.info.stats.monthTotal], ['实发整数', c.info.payable], ['已发', c.info.paid], ['未发', c.info.remaining]
     ]);
     try {
       var bytes = XLSXLite.buildXlsx({ sheets: [{ name: '工资条', cols: [13, 10, 18, 16, 10, 11, 14], rows: rows }] });
@@ -1732,7 +1783,7 @@
         var manualTotal = state.data.records.filter(function (x) {
           return x.type === 'wage' && x.factoryId === record.factoryId && String(x.date || '').slice(0, 7) === workMonth && String(x.worker || '').trim() === worker;
         }).reduce(function (sum, x) { return sum + (Number(x.amount) || 0); }, 0);
-        if (manualTotal > 0 && !confirm('该工人本月已有手工工资 ' + money(manualTotal) + '。再记工序工资会叠加，确定不是重复吗？')) return false;
+        if (manualTotal > 0 && !confirm('该员工本月已有直接填工资 ' + money(manualTotal) + '。再记工序工资会叠加，确定不是重复吗？')) return false;
         record.workItems = record.workItems || [];
         record.workItems.push({ id: uid('w'), worker: worker, processId: p.id, processName: p.name, qty: qty, rate: processRate(p.id, record.productId), amount: roundCents(qty * processRate(p.id, record.productId)) });
         state.data.demo = false;
@@ -1983,7 +2034,7 @@
             items.forEach(function (item) { if (item.worker === oldName) item.worker = name; });
             if (moveHistory && onlyThisWorker) r.factoryId = factoryId;
           });
-          if (moveHistory) (state.data.wagePays || []).forEach(function (p) { if (p.worker === oldName) { p.worker = name; p.factoryId = factoryId; } });
+          (state.data.wagePays || []).forEach(function (p) { if (p.worker === oldName) { p.worker = name; if (moveHistory) p.factoryId = factoryId; } });
           if (state.factoryId !== 'all' && state.factoryId !== factoryId) state.factoryId = factoryId;
           save(); refreshCatalog(); toast(moveHistory ? '员工和可转的旧记录已转到' + factoryName(factoryId) : '员工信息已修改');
         };
@@ -2094,7 +2145,7 @@
     });
     var wageRows = [['工人', '工厂', '日期', '工序', '数量', '单价', '金额']];
     LedgerCore.wageEntries(exportRecords).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).forEach(function (w) {
-      wageRows.push([w.worker, factoryName(w.factoryId), w.date, w.processName || '手工工资', w.qty || '', w.rate || '', w.amount || 0]);
+      wageRows.push([w.worker, factoryName(w.factoryId), w.date, w.processName || '直接填工资', w.qty || '', w.rate || '', w.amount || 0]);
     });
     var client = allOutstanding(exportRecords);
     var clientRows = [['客户', '累计应收', '累计实收', '未收'], [state.data.client || '客户', client.receivable, client.received, client.unpaid]];
@@ -2120,6 +2171,8 @@
     else if (action === 'export-json') exportJson();
     else if (action === 'import-json') importJson();
     else if (action === 'clear-data') clearData();
+    else if (action === 'logout') authLogout();
+    else if (action === 'change-password') openChangePassword();
     else if (action === 'export-excel') exportExcel();
     else if (action === 'add-process') addProcess();
     else if (action === 'batch-work') batchWork();
@@ -2140,7 +2193,7 @@
     if (!canEdit) { toast('当前账号只能查看'); return; }
     var items = [
       ['materialIn', '入库', '客户来料进厂'], ['finishedIn', '成品', '加工完成入库'], ['out', '出库', '成品交给客户，产生应收'],
-      ['receipt', '客户实收', '收到加工费'], ['expense', '支出', '水电、辅料、运费']
+      ['receipt', '客户实收', '收到加工费'], ['expense', '支出', '水电、辅料、运费'], ['wage', '直接填工资', '不按工序，直接填金额']
     ];
     openSheet('<div class="sheet-head"><h2>记一笔</h2></div><div class="action-list">' +
       items.map(function (x) { return '<button data-add-type="' + x[0] + '"><span>' + esc(TYPE[x[0]].icon) + '</span><div><b>' + esc(x[1]) + '</b><div class="form-hint" style="margin:2px 0 0">' + esc(x[2]) + '</div></div></button>'; }).join('') + '</div>');
@@ -2281,6 +2334,7 @@
     var restoreMaterialBtn = event.target.closest('[data-restore-material]'); if (restoreMaterialBtn) { restoreMaterial(restoreMaterialBtn.dataset.restoreMaterial); return; }
     var viewWorkerBtn = event.target.closest('[data-view-worker]'); if (viewWorkerBtn) { openWorker(viewWorkerBtn.dataset.viewWorker); return; }
     var addWorkForBtn = event.target.closest('[data-add-work-for]'); if (addWorkForBtn) { addWorkFor(addWorkForBtn.dataset.addWorkFor); return; }
+    var directWageBtn = event.target.closest('[data-direct-wage-for]'); if (directWageBtn) { openDirectWage(directWageBtn.dataset.directWageFor); return; }
     var copyLastBtn = event.target.closest('[data-copy-last-work]'); if (copyLastBtn) { copyLastWork(copyLastBtn.dataset.copyLastWork); return; }
     var payWageBtn = event.target.closest('[data-pay-wage-for]'); if (payWageBtn) { payWage(payWageBtn.dataset.payWageFor); return; }
     var deletePayBtn = event.target.closest('[data-delete-wage-pay]'); if (deletePayBtn) { deleteWagePay(deletePayBtn.dataset.deleteWagePay); return; }
@@ -2345,6 +2399,153 @@
   }
 
 
+  var AUTH_USERS_KEY = 'factory-contract-auth-users-v1';
+  var authSetupMode = false;
+  var appStarted = false;
+
+  function authValidUsers(list) {
+    return (Array.isArray(list) ? list : []).filter(function (u) {
+      return u && typeof u.username === 'string' && u.username.trim() && typeof u.salt === 'string' && typeof u.passwordHash === 'string';
+    });
+  }
+  function authLoadUsers() {
+    try { if (window.pcAuth && window.pcAuth.loadUsers) return authValidUsers(window.pcAuth.loadUsers()); } catch (err) {}
+    try { return authValidUsers(JSON.parse(localStorage.getItem(AUTH_USERS_KEY) || '[]')); } catch (err) { return []; }
+  }
+  function authSaveUsers(users) {
+    var saved = false;
+    try { if (window.pcAuth && window.pcAuth.saveUsers) saved = window.pcAuth.saveUsers(users) !== false; } catch (err) {}
+    if (!saved) { try { localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(users)); saved = true; } catch (err) {} }
+    return saved;
+  }
+  function authSaltHex() {
+    var bytes = new Uint8Array(16); crypto.getRandomValues(bytes);
+    return Array.prototype.map.call(bytes, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  function authHashHex(text) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    });
+  }
+  function authSetError(message) { var el = document.getElementById('auth-error'); if (el) el.textContent = message || ''; }
+
+  function authLogout() { closeSheet(); showAuthGate(); }
+
+  function fitAuthWindow() {
+    try {
+      if (window.pcAuth && window.pcAuth.setWindowMode) window.pcAuth.setWindowMode('login', 430, 541);
+    } catch (err) {}
+  }
+
+  function showAuthGate() {
+    var users = authLoadUsers();
+    authSetupMode = users.length === 0;
+    document.body.classList.add('auth-pending');
+    var layer = document.getElementById('auth-layer');
+    layer.hidden = false;
+    document.getElementById('auth-title').textContent = authSetupMode ? '设置登录账号' : '登录厂记';
+    document.getElementById('auth-sub').textContent = authSetupMode ? '第一次使用，先给这台电脑设个登录账号。' : '输入用户名和密码，继续今天的账。';
+    document.getElementById('auth-confirm-field').hidden = !authSetupMode;
+    var authSubmitLabel = document.getElementById('auth-submit-label');
+    if (authSubmitLabel) authSubmitLabel.textContent = authSetupMode ? '保存并进入账本' : '进入账本';
+    document.getElementById('auth-hint').textContent = authSetupMode ? '账号和密码只保存在这台电脑上。' : '密码输错可以继续重试，不限次数。';
+    authSetError('');
+    var form = document.getElementById('auth-form');
+    form.reset();
+    form.onsubmit = function (event) { event.preventDefault(); authSubmit(); };
+    form.oninput = function () { authSetError(''); };
+    fitAuthWindow();
+    setTimeout(function () { var u = document.getElementById('auth-username'); if (u) u.focus(); }, 50);
+  }
+
+  async function authSubmit() {
+    var username = String(document.getElementById('auth-username').value || '').trim();
+    var password = document.getElementById('auth-password').value;
+    var users = authLoadUsers();
+    if (authSetupMode) {
+      var confirmPw = document.getElementById('auth-confirm').value;
+      if (!username) { authSetError('请输入用户名'); return; }
+      if (!password) { authSetError('请输入密码'); return; }
+      if (password !== confirmPw) { authSetError('两次输入的密码不一致'); return; }
+      if (users.some(function (u) { return u.username === username; })) { authSetError('这个用户名已经存在'); return; }
+      try {
+        var salt = authSaltHex();
+        var hash = await authHashHex(salt + '|' + password);
+        users.push({ username: username, salt: salt, passwordHash: hash, createdAt: new Date().toISOString() });
+        if (!authSaveUsers(users)) { authSetError('保存登录账号失败，请重试'); return; }
+      } catch (err) { authSetError('设置登录账号失败：' + (err && err.message || err)); return; }
+      authEnter(username);
+      return;
+    }
+    if (!username) { authSetError('请输入用户名'); return; }
+    if (!password) { authSetError('请输入密码'); return; }
+    var user = users.find(function (u) { return u.username === username; });
+    if (!user) { authSetError('用户名或密码错误，请重试。'); document.getElementById('auth-password').value = ''; document.getElementById('auth-password').focus(); return; }
+    try {
+      var attempt = await authHashHex(user.salt + '|' + password);
+      if (attempt !== user.passwordHash) { authSetError('密码错误，请重试（不限次数）。'); document.getElementById('auth-password').value = ''; document.getElementById('auth-password').focus(); return; }
+    } catch (err) { authSetError('登录失败：' + (err && err.message || err)); return; }
+    authEnter(user.username);
+  }
+
+  function authEnter(username) {
+    window.__authUser = username;
+    document.getElementById('auth-password').value = '';
+    document.getElementById('auth-confirm').value = '';
+    document.getElementById('auth-layer').hidden = true;
+    document.body.classList.remove('auth-pending');
+    try { if (window.pcAuth && window.pcAuth.setWindowMode) window.pcAuth.setWindowMode('app'); } catch (err) {}
+    startApp();
+  }
+
+  function openChangePassword() {
+    var username = window.__authUser || '';
+    if (!username) { toast('请先登录'); return; }
+    openEditor({
+      title: '修改登录密码 · ' + username,
+      fields: [
+        { name: 'current', label: '当前密码', type: 'password', value: '' },
+        { name: 'next', label: '新密码', type: 'password', value: '' },
+        { name: 'confirm', label: '确认新密码', type: 'password', value: '' }
+      ],
+      onSubmit: async function (v, setError, close) {
+        var users = authLoadUsers();
+        var user = users.find(function (u) { return u.username === username; });
+        if (!user) { setError('当前登录账号不存在，请重新登录'); return false; }
+        var current = String(v.current || '');
+        var next = String(v.next || '');
+        var again = String(v.confirm || '');
+        if (!current) { setError('请输入当前密码'); return false; }
+        if (!next) { setError('请输入新密码'); return false; }
+        if (next !== again) { setError('两次输入的新密码不一致'); return false; }
+        try {
+          var attempt = await authHashHex(user.salt + '|' + current);
+          if (attempt !== user.passwordHash) { setError('当前密码错误，请重试'); return false; }
+          var salt = authSaltHex();
+          user.salt = salt;
+          user.passwordHash = await authHashHex(salt + '|' + next);
+          user.passwordUpdatedAt = new Date().toISOString();
+          if (!authSaveUsers(users)) { setError('保存新密码失败，请重试'); return false; }
+        } catch (err) { setError('修改密码失败：' + (err && err.message || err)); return false; }
+        toast('登录密码已修改，下次打开请用新密码');
+        return true;
+      }
+    });
+  }
+
+  function startApp() {
+    if (appStarted) return;
+    appStarted = true;
+    setupUpdateProgress();
+    state.data = load();
+    if (!state.data) { showDataReadFailure(); return; }
+    if (state.data.demo && !window.__loadedExistingData) save();
+    render();
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
+  }
+
   function setupUpdateProgress() {
     if (!window.pcDesktop || !window.pcDesktop.onUpdateProgress) return;
     window.pcDesktop.onUpdateProgress(function (data) {
@@ -2390,13 +2591,6 @@
     });
   }
 
-  setupUpdateProgress();
-  state.data = load();
-  if (!state.data) { showDataReadFailure(); return; }
-  if (state.data.demo && !window.__loadedExistingData) save();
-  render();
-
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('sw.js').catch(function () {});
-  }
+  document.body.classList.add('auth-pending');
+  showAuthGate();
 })();

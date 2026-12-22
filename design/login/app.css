@@ -1,0 +1,48 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+
+/* 整张小窗就是这本“夜账”的封面 */
+.auth-card { position: relative; width: 430px; max-width: 100%; min-height: 541px; padding: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--color-bg); color: #f4edda; }
+
+/* 夜空：墨蓝渐变 + 真实 Logo + 月牙和星点 */
+.auth-sky { position: relative; padding: 20px 28px 28px; overflow: hidden; flex: none; background: radial-gradient(220px 180px at 96% -8%, rgba(241, 208, 128, .22), transparent 68%), linear-gradient(150deg, #0d2433 0%, #143a44 55%, #1d5550 100%); }
+.auth-sky > * { position: relative; z-index: 2; }
+.auth-sky::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: .72; background-image: radial-gradient(circle, rgba(252, 226, 159, .75) 0 1px, transparent 1.5px), radial-gradient(circle, rgba(252, 226, 159, .35) 0 .8px, transparent 1.2px); background-size: 67px 58px, 39px 43px; background-position: 5px 24px, 21px 8px; -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 44%, transparent 88%); mask-image: linear-gradient(to bottom, #000 0%, #000 44%, transparent 88%); }
+.auth-moon { position: absolute; z-index: 0; right: 34px; top: 71px; width: 76px; height: 76px; color: #f0cd7b; filter: drop-shadow(0 0 18px rgba(244, 209, 131, .24)); }
+.auth-moon path { fill: currentColor; }
+.auth-sky::after { content: "账"; position: absolute; z-index: 0; right: 15px; bottom: 0; font-family: var(--font-display); font-size: 160px; font-weight: 700; line-height: 1; color: rgba(248, 225, 166, .055); pointer-events: none; }
+
+.auth-top { display: flex; align-items: center; gap: 12px; }
+.auth-logo { display: block; flex: none; width: 48px; height: 48px; border: 1.5px solid rgba(247, 220, 158, .64); border-radius: 13px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+.auth-brand b { display: block; color: #fff8e6; font-family: var(--font-display); font-size: 22px; font-weight: 700; line-height: 1.1; letter-spacing: .14em; }
+.auth-brand small { display: block; margin-top: 4px; color: #b9d0c9; font-size: 11px; letter-spacing: .08em; }
+.auth-seal { display: grid; place-items: center; width: 32px; height: 32px; margin-left: 12px; border: 1px solid rgba(245, 210, 136, .58); border-radius: 50%; color: #f1d48d; font-family: var(--font-display); font-size: 22px; line-height: 1; transform: rotate(-7deg); box-shadow: 0 0 0 3px rgba(241, 212, 141, .06); }
+
+.auth-eyebrow { margin: 19px 0 7px; color: #e4c783; font-size: 11px; font-weight: 600; letter-spacing: .18em; }
+.auth-title, .auth-card h1 { margin: 0; color: #fff7e4; font-family: var(--font-display); font-size: 28px; font-weight: 700; line-height: 1.25; letter-spacing: -.015em; text-wrap: balance; }
+.auth-sub { margin: 7px 0 0; max-width: 295px; color: #c2d3cc; font-size: 12px; line-height: 1.65; }
+
+/* 账页：微纹理的暖纸 + 一条金线 */
+.auth-paper { position: relative; display: flex; flex-direction: column; flex: 1; padding: 18px 28px 20px; border-top: 1px solid rgba(242, 213, 144, .62); border-radius: 22px 22px 0 0; margin-top: -15px; background-color: var(--color-surface); background-image: linear-gradient(rgba(127, 108, 66, .055) 1px, transparent 1px); background-size: 100% 27px; box-shadow: 0 -1px 0 rgba(255, 255, 255, .09); }
+.auth-form { display: flex; flex-direction: column; flex: 1; }
+.auth-field { display: block; margin: 0 0 10px; }
+.auth-field[hidden] { display: none !important; }
+.auth-field > label, .auth-label { display: block; margin: 0 0 4px 2px; color: #646859; font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+.auth-input { position: relative; display: flex; align-items: center; height: 42px; padding: 0 12px; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface-2); box-shadow: inset 0 1px 2px rgba(66, 52, 18, .045); transition: border-color .16s ease, box-shadow .16s ease, background .16s ease; }
+.auth-input:focus-within { border-color: #276260; background: #fffdf7; box-shadow: 0 0 0 3px rgba(36, 108, 102, .14); }
+.auth-input .icon { flex: none; width: 17px; height: 17px; margin-right: 8px; color: #74765f; }
+.auth-input input { flex: 1; min-width: 0; width: 100%; height: 100%; border: 0; outline: 0; padding: 0; background: transparent; color: var(--color-text); font-size: 14px; }
+.auth-input input::placeholder { color: #858571; opacity: 1; }
+.auth-field input:focus-visible { outline: none; }
+.auth-error { min-height: 16px; margin: 0 0 4px; color: var(--color-danger); font-size: 12px; line-height: 1.4; }
+.auth-btn { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 46px; border: 0; border-radius: var(--radius-md); padding: 0 16px; color: var(--color-accent-ink); font-size: 14px; font-weight: 700; letter-spacing: .05em; background: linear-gradient(135deg, #f0d48b 0%, #dfb65e 100%); box-shadow: 0 4px 0 #a47f37, 0 12px 20px rgba(95, 70, 30, .18); transition: transform .1s ease, box-shadow .1s ease, filter .16s ease; }
+.auth-btn:hover { filter: brightness(1.04); }
+.auth-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #a47f37, 0 4px 8px rgba(95, 70, 30, .15); }
+.auth-btn:focus-visible { outline: 3px solid rgba(39, 98, 96, .56); outline-offset: 3px; }
+.auth-btn .icon { width: 17px; height: 17px; }
+.auth-hint { margin: auto 0 0; padding-top: 12px; border-top: 1px solid rgba(125, 107, 67, .2); color: #74735f; font-size: 11px; line-height: 1.5; }
+
+@media (prefers-reduced-motion: reduce) { .auth-input, .auth-btn { transition: none; } }
