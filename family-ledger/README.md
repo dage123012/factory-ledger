@@ -87,6 +87,7 @@ family-ledger/
    ├─ update-flow.mjs     检查更新流程测试
    ├─ file-smoke.mjs      本地文件直接打开测试
    ├─ multitab.mjs        同设备多标签同步测试
+   ├─ root-sw-isolation.mjs 与厂记同域部署时的缓存隔离测试
    └─ preview.mjs         生成截图
 ```
 
@@ -115,6 +116,9 @@ node tests/preview.mjs
     node tests/file-smoke.mjs
     node tests/multitab.mjs
     node tests/update-flow.mjs
+    node tests/root-sw-isolation.mjs
+
+`root-sw-isolation.mjs` 有 10 项检查：同一域名根目录的厂记 Service Worker 不能拦截家账本路径，断网时厂记不会顶替家账本页面，同时两者各自的离线打开仍然正常。
 
 ## 发布新版本
 

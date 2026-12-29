@@ -90,7 +90,7 @@
 | `app.js` | 页面、录单、库存计算、导出逻辑 |
 | `app.css` / `tokens.css` | 界面和主题变量 |
 | `xlsx-lite.js` | 无依赖的 Excel 生成器 |
-| `sw.js` | 离线缓存；第一次联网后断网也能打开 |
+| `sw.js` | 离线缓存；第一次联网后断网也能打开（只接管厂记自己的页面，不拦截同目录的 `family-ledger/`、`workshop/` 等其他应用） |
 | `manifest.webmanifest` / `icon-*.png` | 添加到主屏幕用的图标和配置 |
 | `samples/户外座椅-记账示例.xlsx` | 导出的示例表格 |
 
