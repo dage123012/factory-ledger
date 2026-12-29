@@ -1,5 +1,6 @@
 /* 家账本 · 离线缓存 Service Worker */
-const CACHE_NAME = 'family-ledger-v1';
+const CACHE_NAME = 'family-ledger-v2';
+const CACHE_PREFIX = 'family-ledger-';
 const PRECACHE = [
   './',
   './index.html',
@@ -26,10 +27,15 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys()
       .then(function (keys) {
-        return Promise.all(keys.filter(function (key) { return key !== CACHE_NAME; }).map(function (key) { return caches.delete(key); }));
+        /* 只清理本应用自己的旧缓存，避免影响同一域名下的其他站点 */
+        return Promise.all(keys.filter(function (key) { return key.indexOf(CACHE_PREFIX) === 0 && key !== CACHE_NAME; }).map(function (key) { return caches.delete(key); }));
       })
       .then(function () { return self.clients.claim(); })
   );
+});
+
+self.addEventListener('message', function (event) {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('fetch', function (event) {
@@ -37,6 +43,8 @@ self.addEventListener('fetch', function (event) {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  /* 版本文件必须走网络，不能被离线缓存挡住，否则无法检查更新 */
+  if (url.pathname.slice(-13) === '/version.json') return;
 
   if (request.mode === 'navigate') {
     event.respondWith(

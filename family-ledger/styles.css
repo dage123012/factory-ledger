@@ -1703,6 +1703,25 @@ img { max-width: 100%; }
   font-weight: 650;
 }
 
+.version-box { display: flex; flex-direction: column; gap: 10px; }
+.version-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 15px;
+  border-radius: 16px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line-soft);
+}
+.version-label { color: var(--ink-muted); font-size: .86rem; font-weight: 600; }
+.version-number { font-family: var(--font-num); font-size: 1.12rem; font-weight: 700; color: var(--ink); line-height: 1.3; }
+.version-check-btn { width: 100%; min-height: 54px; border-radius: 16px; }
+.version-check-btn .icon { width: 21px; height: 21px; }
+.version-status { margin-top: 0; min-height: 1.5em; font-size: .82rem; }
+.version-status.is-error { color: var(--danger); font-weight: 650; }
+.version-panel .version-line { margin-top: 13px; text-align: left; }
+
 .privacy-box { display: flex; gap: 14px; align-items: flex-start; }
 .privacy-badge {
   display: grid;

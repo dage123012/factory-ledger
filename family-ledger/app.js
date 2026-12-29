@@ -7,7 +7,8 @@
    ========================================================== */
 
 const STORAGE_KEY = 'family-ledger-v1';
-const APP_VERSION = 1;
+const APP_VERSION = '1.1.0';
+const BACKUP_VERSION = 1;
 const DEFAULT_HOUSEHOLD = '我们家的账本';
 const DEFAULT_MEMBERS = ['我', '老伴', '女儿'];
 const FONT_IDS = ['normal', 'large', 'xlarge'];
@@ -421,7 +422,7 @@ function sanitizeStore(input) {
   const name = nameRaw ? nameRaw.slice(0, 20) : DEFAULT_HOUSEHOLD;
   const font = FONT_IDS.indexOf(input.font) >= 0 ? input.font : 'large';
   return {
-    version: APP_VERSION,
+    version: BACKUP_VERSION,
     householdName: name,
     members: finalMembers,
     font: font,
@@ -594,7 +595,7 @@ function createDemoStore() {
   }
 
   return {
-    version: APP_VERSION,
+    version: BACKUP_VERSION,
     householdName: DEFAULT_HOUSEHOLD,
     members: DEFAULT_MEMBERS.slice(),
     font: 'large',
@@ -743,7 +744,9 @@ const ui = {
   detailSearch: '',
   reportType: 'expense',
   settingsCatType: 'expense',
-  customIcon: CUSTOM_ICON_OPTIONS[0].id
+  customIcon: CUSTOM_ICON_OPTIONS[0].id,
+  updateStatus: 'idle',
+  updateMessage: ''
 };
 
 /* ---------- 公用界面组件 ---------- */
@@ -1254,6 +1257,38 @@ function categorySettingsHtml() {
     '</div></section>';
 }
 
+function updateStatusText() {
+  if (ui.updateStatus === 'idle' && !ui.updateMessage) {
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') {
+      return '当前是本地文件打开，替换新版文件即可更新；账目不会受影响。';
+    }
+    return '点一下检查更新；更新不会动您的账目。';
+  }
+  return ui.updateMessage || '';
+}
+
+function updateButtonLabel() {
+  if (ui.updateStatus === 'checking') return '正在检查…';
+  if (ui.updateStatus === 'updating') return '正在更新…';
+  return '检查更新';
+}
+
+function versionPanelHtml() {
+  const busy = ui.updateStatus === 'checking' || ui.updateStatus === 'updating';
+  const isError = ui.updateStatus === 'error' || ui.updateStatus === 'offline';
+  return '<section class="panel settings-panel version-panel" aria-label="版本与更新">' +
+    '<div class="panel-head panel-head-with-icon"><span class="panel-icon" aria-hidden="true">' + icon('i-refresh') + '</span>' +
+    '<div class="panel-head-text"><h2>版本与更新</h2><p class="panel-sub">有新版本时，点一下就能更新</p></div></div>' +
+    '<div class="version-box">' +
+    '<div class="version-row"><span class="version-label">当前版本</span><strong class="version-number" id="currentVersionText">v' + esc(APP_VERSION) + '</strong></div>' +
+    '<button class="btn btn-soft version-check-btn" id="checkUpdateBtn" type="button" data-action="check-update"' + (busy ? ' disabled' : '') + '>' +
+    icon('i-refresh') + '<span id="checkUpdateBtnText">' + esc(updateButtonLabel()) + '</span></button>' +
+    '<p class="field-help version-status' + (isError ? ' is-error' : '') + '" id="updateStatus" role="status" aria-live="polite">' + esc(updateStatusText()) + '</p>' +
+    '</div>' +
+    '<p class="version-line">家账本 v' + esc(APP_VERSION) + ' · 离线可用 · 账目不上传</p>' +
+    '</section>';
+}
+
 function settingsPageHtml() {
   const n = store.records.length;
   const headHtml = pageHeadHtml(
@@ -1332,13 +1367,12 @@ function settingsPageHtml() {
     '<div class="panel-head panel-head-with-icon"><span class="panel-icon" aria-hidden="true">' + icon('i-edit') + '</span>' +
     '<div class="panel-head-text"><h2>示例与清空</h2><p class="panel-sub">开始记自家的真实账目</p></div></div>' +
     '<div class="data-box">' + dataStatus + dataActions + '</div>' +
-    '<p class="version-line">家账本 v' + APP_VERSION + '.0 · 离线可用 · 账目不上传</p>' +
     '</section>';
 
   return headHtml +
     '<div class="settings-grid">' +
     '<div class="settings-col">' + householdPanel + fontPanel + quickPickerHtml() + categorySettingsHtml() + '</div>' +
-    '<div class="settings-col">' + privacyPanel + backupPanel + dataPanel + '</div>' +
+    '<div class="settings-col">' + versionPanelHtml() + privacyPanel + backupPanel + dataPanel + '</div>' +
     '</div>';
 }
 
@@ -1419,7 +1453,7 @@ function render(opts) {
 }
 
 function replaceStore(next) {
-  store.version = APP_VERSION;
+  store.version = BACKUP_VERSION;
   store.householdName = next.householdName;
   store.members = next.members.slice();
   store.font = next.font;
@@ -2371,6 +2405,126 @@ function archiveCategoryRequest(id) {
   });
 }
 
+/* ---------- 检查更新 ---------- */
+
+function compareVersions(a, b) {
+  const pa = String(a).replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
+  const pb = String(b).replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x > y) return 1;
+    if (x < y) return -1;
+  }
+  return 0;
+}
+
+function refreshUpdateUi() {
+  const statusEl = document.getElementById('updateStatus');
+  if (!statusEl) return;
+  const btn = document.getElementById('checkUpdateBtn');
+  const btnText = document.getElementById('checkUpdateBtnText');
+  const busy = ui.updateStatus === 'checking' || ui.updateStatus === 'updating';
+  if (btn) btn.disabled = busy;
+  if (btnText) btnText.textContent = updateButtonLabel();
+  statusEl.textContent = updateStatusText();
+  statusEl.classList.toggle('is-error', ui.updateStatus === 'error' || ui.updateStatus === 'offline');
+}
+
+function setUpdateState(status, message) {
+  ui.updateStatus = status;
+  ui.updateMessage = message || '';
+  refreshUpdateUi();
+}
+
+function fetchWithTimeout(url, options, timeoutMs) {
+  return new Promise(function (resolve, reject) {
+    let done = false;
+    const timer = setTimeout(function () {
+      if (!done) { done = true; reject(new Error('timeout')); }
+    }, timeoutMs);
+    fetch(url, options).then(function (res) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(res);
+    }, function (err) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      reject(err);
+    });
+  });
+}
+
+async function checkForUpdates() {
+  if (ui.updateStatus === 'checking' || ui.updateStatus === 'updating') return;
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') {
+    setUpdateState('local', '当前是本地文件打开，无法在线自动更新；下载新版文件替换即可，账目不会受影响。');
+    return;
+  }
+  if (!window.isSecureContext || !('serviceWorker' in navigator) || !('caches' in window)) {
+    setUpdateState('unsupported', '当前打开方式不支持在线更新，请用 HTTPS 网址打开；账目不会受影响。');
+    return;
+  }
+  setUpdateState('checking', '正在检查更新…');
+  let remoteInfo = null;
+  try {
+    const res = await fetchWithTimeout('./version.json?t=' + Date.now(), { cache: 'no-store' }, 10000);
+    if (res && res.ok) {
+      const data = await res.json();
+      const clean = data && typeof data.version === 'string' ? data.version.replace(/^v/i, '') : '';
+      if (/^\d+(\.\d+){0,2}$/.test(clean)) remoteInfo = { version: clean };
+    }
+  } catch (err) {
+    remoteInfo = null;
+  }
+  if (!remoteInfo) {
+    if (navigator.onLine === false) setUpdateState('offline', '现在没有网络，连上网后再试；本机记账不受影响。');
+    else setUpdateState('error', '暂时检查不到更新，请确认网络后再试；本机记账不受影响。');
+    return;
+  }
+  if (compareVersions(remoteInfo.version, APP_VERSION) <= 0) {
+    setUpdateState('latest', '已经是最新版本（v' + APP_VERSION + '）。');
+    return;
+  }
+  const remoteVersion = remoteInfo.version;
+  setUpdateState('updating', '发现新版本 v' + remoteVersion + '，正在更新…');
+  try {
+    const keys = await caches.keys();
+    const ours = keys.filter(function (key) { return key.indexOf('family-ledger-') === 0; });
+    await Promise.all(ours.map(function (key) { return caches.delete(key); }));
+  } catch (err) { /* 缓存不可清理时仍继续重新载入 */ }
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (reg) {
+      await Promise.race([
+        reg.update().catch(function () { /* 网络波动时忽略，下面直接重新载入 */ }),
+        new Promise(function (resolve) { setTimeout(resolve, 1500); })
+      ]);
+    }
+  } catch (err) { /* ignore */ }
+  try { sessionStorage.setItem('family-ledger-update-target', remoteVersion); } catch (err) { /* ignore */ }
+  const nextUrl = new URL(location.href);
+  nextUrl.searchParams.set('updated', String(Date.now()));
+  location.replace(nextUrl.toString());
+}
+
+function showUpdateResultToast() {
+  let target = null;
+  try {
+    target = sessionStorage.getItem('family-ledger-update-target');
+    if (target) sessionStorage.removeItem('family-ledger-update-target');
+  } catch (err) { target = null; }
+  if (!target) return;
+  if (target === APP_VERSION) {
+    showToast('已更新到 v' + APP_VERSION, { duration: 4200 });
+  } else {
+    showToast('页面已重新载入，当前版本 v' + APP_VERSION + '；如仍是旧版，请稍后再试。', { tone: 'warn', duration: 5200 });
+  }
+}
+
 /* ---------- 导出、备份与恢复 ---------- */
 
 function downloadFile(filename, content, mime) {
@@ -2392,10 +2546,10 @@ function downloadFile(filename, content, mime) {
 function buildBackupText() {
   const payload = {
     app: '家账本',
-    version: APP_VERSION,
+    version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     data: {
-      version: APP_VERSION,
+      version: BACKUP_VERSION,
       householdName: store.householdName,
       members: store.members,
       font: store.font,
@@ -2549,6 +2703,7 @@ function bindEvents() {
     if (action === 'pick-custom-icon') { pickCustomIcon(el.dataset.value); return; }
     if (action === 'toggle-quick') { toggleQuickCategory(el.dataset.id || el.dataset.value); return; }
     if (action === 'archive-category') { archiveCategoryRequest(el.dataset.id); return; }
+    if (action === 'check-update') { checkForUpdates(); return; }
     if (action === 'load-demo') { loadDemoRequest(); return; }
     if (action === 'clear-all') { clearAllRequest(); return; }
   });
@@ -2768,6 +2923,7 @@ function init() {
   }
   ensureManifestLink();
   registerServiceWorker();
+  showUpdateResultToast();
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

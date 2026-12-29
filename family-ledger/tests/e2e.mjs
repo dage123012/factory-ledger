@@ -593,6 +593,9 @@ try {
   await step('设置：大字切换立即生效并保存', async () => {
     await go('settings');
     await b.waitFor("document.querySelector('#householdForm')", 3000, 'settings');
+    eq(await b.text('#currentVersionText'), 'v1.1.0');
+    eq(await b.text('#checkUpdateBtnText'), '检查更新');
+    includes(await b.text('#updateStatus'), '检查更新');
     eq(await b.eval("document.documentElement.dataset.font"), 'large');
     eq(await b.eval("document.querySelector('.font-option.active').dataset.value"), 'large');
     await b.click('.font-option[data-value=xlarge]'); await sleep(100);
@@ -947,7 +950,8 @@ try {
     }
     eq(await b.eval("!!navigator.serviceWorker.controller"), true);
     const cacheNames = await b.eval("caches.keys()", true);
-    ok(cacheNames.indexOf('family-ledger-v1') >= 0, 'cache family-ledger-v1 exists');
+    ok(cacheNames.indexOf('family-ledger-v2') >= 0, 'cache family-ledger-v2 exists');
+    ok(cacheNames.every(function (k) { return k.indexOf('family-ledger-') !== 0 || k === 'family-ledger-v2'; }), 'no stale family-ledger caches');
     await b.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
     await b.goto(base + 'index.html?offline=1');
     await b.waitFor("document.querySelector('.hero-amount')", 7000, 'offline render');

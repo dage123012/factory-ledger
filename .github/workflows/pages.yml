@@ -35,7 +35,7 @@ jobs:
           cp workshop/index.html workshop/tokens.css workshop/app.css workshop/core.js workshop/app.js workshop/xlsx-lite.js workshop/manifest.webmanifest workshop/sw.js workshop/version.json _site/workshop/
           cp workshop/assets/logo-256.png workshop/assets/logo-512.png workshop/assets/icon-180.png workshop/assets/icon-192.png _site/workshop/assets/
           mkdir -p _site/family-ledger/icons
-          cp family-ledger/index.html family-ledger/styles.css family-ledger/app.js family-ledger/manifest.webmanifest family-ledger/sw.js _site/family-ledger/
+          cp family-ledger/index.html family-ledger/styles.css family-ledger/app.js family-ledger/manifest.webmanifest family-ledger/sw.js family-ledger/version.json _site/family-ledger/
           cp family-ledger/icons/* _site/family-ledger/icons/
 
       - name: Configure Pages

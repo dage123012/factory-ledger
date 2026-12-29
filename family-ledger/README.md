@@ -20,6 +20,7 @@
 - **示例账本**：第一次打开会看到一份示例，方便先熟悉。准备记自家的账时，点「开始记自家账 / 清空示例」即可；示例和真实账目不会混在一起。
 - **离线可用、不上传**：数据只保存在当前设备的浏览器里。首次打开后由 Service Worker 缓存，断网也能打开和记账。
 - **备份与搬家**：可导出 / 恢复完整 `.json` 备份；可导出全部或某月明细为 `.csv` 表格，用 Excel、WPS 都能打开。备份和表格都支持手机下载。
+- **检查更新**：设置页的「版本与更新」里有「检查更新」按钮。发现新版本会提示并自动清掉旧离线缓存、重新载入新版本，同时保留本机账目；已是最新会显示当前版本号。
 
 更多界面预览在 [screenshots](screenshots) 文件夹。
 
@@ -39,7 +40,7 @@ python -m http.server 8080
 
 ### 放到手机上长期用 / 发给家里人
 
-这是一个纯静态网页 App，不是应用商店安装包。手机要长期使用，推荐把**整个文件夹**（至少包含 `index.html`、`styles.css`、`app.js`、`manifest.webmanifest`、`sw.js`、`icons/`）上传到一个 HTTPS 静态网址，例如自家服务器、GitHub Pages、Cloudflare Pages 或国内可访问的静态托管。然后：
+这是一个纯静态网页 App，不是应用商店安装包。手机要长期使用，推荐把**整个文件夹**（至少包含 `index.html`、`styles.css`、`app.js`、`manifest.webmanifest`、`sw.js`、`version.json`、`icons/`）上传到一个 HTTPS 静态网址，例如自家服务器、GitHub Pages、Cloudflare Pages 或国内可访问的静态托管。然后：
 
 - **iPhone（Safari）**：打开网址 → 点「分享」→「添加到主屏幕」。
 - **安卓（Chrome / Edge）**：打开网址 → 菜单 →「安装应用 / 添加到主屏幕」。
@@ -75,12 +76,16 @@ family-ledger/
 ├─ styles.css             暖纸色 + 松柏绿 + 陶土橙的设计系统和响应式样式
 ├─ app.js                 数据、统计、页面渲染、弹窗、导入导出、离线注册
 ├─ manifest.webmanifest   PWA 安装信息
-├─ sw.js                  离线缓存
+├─ sw.js                  离线缓存（只管理 family-ledger- 开头的缓存）
+├─ version.json           线上版本号，检查更新时读取
 ├─ icons/                 应用图标（SVG / PNG / ICO）
 ├─ screenshots/           界面预览
 └─ tests/
    ├─ helpers.mjs         无依赖的 Chrome DevTools 测试辅助
    ├─ e2e.mjs             端到端回归测试
+   ├─ update-flow.mjs     检查更新流程测试
+   ├─ file-smoke.mjs      本地文件直接打开测试
+   ├─ multitab.mjs        同设备多标签同步测试
    └─ preview.mjs         生成截图
 ```
 
@@ -104,10 +109,18 @@ node tests/preview.mjs
 
 如果 Chrome 不在默认路径，可设置环境变量 `CHROME_PATH` 指向浏览器可执行文件。
 
-也可以单独验证「直接双击 index.html」这条路径（能记账、刷新后仍在、无运行错误），以及同一设备多标签页同步：
+也可以单独验证「直接双击 index.html」这条路径（7 项：记账、持久化、本地版更新提示、无运行错误）、同一设备多标签页同步，以及检查更新流程（14 项：同版本提示、模拟发布 v1.2.0、自动重载、账目不动、更新后再次检查）：
 
     node tests/file-smoke.mjs
     node tests/multitab.mjs
+    node tests/update-flow.mjs
+
+## 发布新版本
+
+- 把 `app.js` 顶部的 `APP_VERSION` 和 `version.json` 里的 `version` 一起改大（例如 `1.1.1`）。
+- 如果改了离线缓存清单或缓存策略，同时把 `sw.js` 的 `CACHE_NAME` 改大。
+- 部署后，设置页点「检查更新」就会读取新的 `version.json`，清掉旧缓存并载入新版；账目存在 `localStorage`，不会因更新丢失。
+- 检查更新只清理 `family-ledger-` 开头的缓存，不会影响同一域名下部署的其他应用。
 
 ## 当前边界
 
@@ -115,4 +128,4 @@ node tests/preview.mjs
 - 固定分类不可改名或删除；自定义分类支持新增、删除（已用过的旧账仍照常显示），暂不支持修改名称或图标（可删掉后重新添加）。
 - 暂不支持预算、账单自动导入、多币种；金额单位为人民币元。
 - 备份导入会替换现有账本，不会合并两本账。
-- 离线缓存依赖 HTTPS 或 localhost；直接双击 `index.html` 也能完整使用，只是没有 Service Worker 的离线缓存外壳。
+- 离线缓存与在线自动更新依赖 HTTPS 或 localhost；直接双击 `index.html` 也能完整使用，只是没有 Service Worker 的离线缓存外壳，更新时替换新版文件即可，账目不受影响。
