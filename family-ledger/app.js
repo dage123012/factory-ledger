@@ -7,7 +7,7 @@
    ========================================================== */
 
 const STORAGE_KEY = 'family-ledger-v1';
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 const BACKUP_VERSION = 1;
 const DEFAULT_HOUSEHOLD = '我们家的账本';
 const DEFAULT_MEMBERS = ['我', '老伴', '女儿'];
@@ -2902,6 +2902,16 @@ function ensureManifestLink() {
   document.head.appendChild(link);
 }
 
+function lockPortraitIfSupported() {
+  /* 安装到主屏幕/支持的手机浏览器会锁定竖屏；不支持的浏览器由 CSS 横屏提示兜底 */
+  try {
+    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+      const attempt = screen.orientation.lock('portrait');
+      if (attempt && typeof attempt.catch === 'function') attempt.catch(function () { /* 需要全屏或安装后才允许，交给横屏提示处理 */ });
+    }
+  } catch (err) { /* ignore */ }
+}
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
@@ -2922,8 +2932,12 @@ function init() {
     showToast('这台设备暂时不能保存账目：可能是存储空间满了，或浏览器禁用了本地存储。现在记的账在关闭页面后会丢失。', { tone: 'warn', duration: 6500 });
   }
   ensureManifestLink();
+  lockPortraitIfSupported();
   registerServiceWorker();
   showUpdateResultToast();
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) lockPortraitIfSupported();
+  });
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

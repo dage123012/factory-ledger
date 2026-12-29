@@ -2172,6 +2172,32 @@ img { max-width: 100%; }
 }
 .toast-action:hover { background: rgba(255, 248, 232, .25); }
 
+.rotate-overlay { display: none; }
+
+@media (orientation: landscape) and (max-height: 540px) and (hover: none) and (pointer: coarse) {
+  .rotate-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: radial-gradient(400px 300px at 90% 10%, rgba(214, 165, 93, .18), transparent 65%), var(--paper);
+  }
+  .rotate-card {
+    width: min(430px, 100%);
+    padding: 16px 22px 20px;
+    border-radius: 26px;
+    background: var(--surface);
+    border: 1px solid rgba(82, 65, 42, .1);
+    box-shadow: var(--shadow-panel);
+    text-align: center;
+  }
+  .rotate-art { width: 132px; height: auto; margin: 0 auto 4px; }
+  .rotate-card strong { display: block; font-family: var(--font-serif); font-size: 1.35rem; font-weight: 800; line-height: 1.4; color: var(--ink); }
+  .rotate-card p { margin-top: 6px; color: var(--ink-muted); font-size: .9rem; line-height: 1.6; }
+}
 /* ---------- 动效 ---------- */
 
 @keyframes pageIn {

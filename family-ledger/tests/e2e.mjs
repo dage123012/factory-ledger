@@ -593,7 +593,7 @@ try {
   await step('设置：大字切换立即生效并保存', async () => {
     await go('settings');
     await b.waitFor("document.querySelector('#householdForm')", 3000, 'settings');
-    eq(await b.text('#currentVersionText'), 'v1.1.0');
+    eq(await b.text('#currentVersionText'), 'v1.1.1');
     eq(await b.text('#checkUpdateBtnText'), '检查更新');
     includes(await b.text('#updateStatus'), '检查更新');
     eq(await b.eval("document.documentElement.dataset.font"), 'large');
@@ -950,8 +950,8 @@ try {
     }
     eq(await b.eval("!!navigator.serviceWorker.controller"), true);
     const cacheNames = await b.eval("caches.keys()", true);
-    ok(cacheNames.indexOf('family-ledger-v2') >= 0, 'cache family-ledger-v2 exists');
-    ok(cacheNames.every(function (k) { return k.indexOf('family-ledger-') !== 0 || k === 'family-ledger-v2'; }), 'no stale family-ledger caches');
+    ok(cacheNames.indexOf('family-ledger-v3') >= 0, 'cache family-ledger-v3 exists');
+    ok(cacheNames.every(function (k) { return k.indexOf('family-ledger-') !== 0 || k === 'family-ledger-v3'; }), 'no stale family-ledger caches');
     await b.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
     await b.goto(base + 'index.html?offline=1');
     await b.waitFor("document.querySelector('.hero-amount')", 7000, 'offline render');
@@ -1050,6 +1050,23 @@ try {
     eq(await b.eval("document.querySelectorAll('.demo-banner').length"), 0);
     await b.screenshot('final-mobile-home-real.png');
     await overflowCheck('mobile 390 real home');
+  });
+
+  await step('方向锁定：清单锁竖屏，手机横屏显示竖屏提示', async () => {
+    const orientation = await b.eval("fetch('manifest.webmanifest').then(function(r){return r.json();}).then(function(m){return m.orientation;})", true);
+    eq(orientation, 'portrait-primary');
+    await b.setViewport(844, 390, true, 2);
+    await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await b.send('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' });
+    await sleep(350);
+    eq(await b.eval("getComputedStyle(document.getElementById('rotateOverlay')).display"), 'flex');
+    includes(await b.text('#rotateOverlay'), '请把手机竖过来');
+    await b.screenshot('final-mobile-landscape-prompt.png');
+    await b.setViewport(390, 844, true, 2); await sleep(280);
+    eq(await b.eval("getComputedStyle(document.getElementById('rotateOverlay')).display"), 'none');
+    await b.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await b.send('Emulation.setEmitTouchEventsForMouse', { enabled: false });
+    eq((await b.text('.hero-amount')).replace(/\s+/g, '').indexOf('¥125.00') >= 0, true);
   });
 
   console.log('');

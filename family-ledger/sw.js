@@ -1,5 +1,5 @@
 /* 家账本 · 离线缓存 Service Worker */
-const CACHE_NAME = 'family-ledger-v2';
+const CACHE_NAME = 'family-ledger-v3';
 const CACHE_PREFIX = 'family-ledger-';
 const PRECACHE = [
   './',
