@@ -1,0 +1,8 @@
+# 本地部署/自检临时文件
+.deploy/
+
+# 测试生成的截图
+family-ledger/tests/screenshots/
+
+# 本地打包的部署 ZIP（部署包内文件与 family-ledger/ 相同）
+/家账本-网页部署包.zip
