@@ -593,7 +593,7 @@ try {
   await step('设置：大字切换立即生效并保存', async () => {
     await go('settings');
     await b.waitFor("document.querySelector('#householdForm')", 3000, 'settings');
-    eq(await b.text('#currentVersionText'), 'v1.1.3');
+    eq(await b.text('#currentVersionText'), 'v1.1.4');
     eq(await b.text('#checkUpdateBtnText'), '检查更新');
     includes(await b.text('#updateStatus'), '检查更新');
     eq(await b.eval("document.documentElement.dataset.font"), 'large');
@@ -950,8 +950,8 @@ try {
     }
     eq(await b.eval("!!navigator.serviceWorker.controller"), true);
     const cacheNames = await b.eval("caches.keys()", true);
-    ok(cacheNames.indexOf('family-ledger-v5') >= 0, 'cache family-ledger-v5 exists');
-    ok(cacheNames.every(function (k) { return k.indexOf('family-ledger-') !== 0 || k === 'family-ledger-v5'; }), 'no stale family-ledger caches');
+    ok(cacheNames.indexOf('family-ledger-v6') >= 0, 'cache family-ledger-v6 exists');
+    ok(cacheNames.every(function (k) { return k.indexOf('family-ledger-') !== 0 || k === 'family-ledger-v6'; }), 'no stale family-ledger caches');
     await b.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
     await b.goto(base + 'index.html?offline=1');
     await b.waitFor("document.querySelector('.hero-amount')", 7000, 'offline render');
@@ -1073,6 +1073,47 @@ try {
     await b.send('Emulation.setEmitTouchEventsForMouse', { enabled: false });
     eq(await b.eval("JSON.stringify([window.innerWidth, window.innerHeight])"), '[390,844]');
     eq((await b.text('.hero-amount')).replace(/\s+/g, '').indexOf('¥125.00') >= 0, true);
+  });
+
+  await step('同一链接安装到手机：安装提示可弹出系统安装，设置页有安装入口', async () => {
+    await b.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Mobile Safari/537.36' });
+    await b.setViewport(390, 844, true, 2);
+    await b.goto(base + 'index.html?installtest=1');
+    await b.waitFor("document.querySelector('.hero-amount')", 6000, 'mobile UA home');
+    eq(await b.eval("typeof installBannerHtml === 'function' && canOfferInstall()"), true);
+    const firePrompt = "window.__installPromptCalls = 0; var e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = function(){ window.__installPromptCalls += 1; }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e); true";
+    let naturalPrompt = false;
+    try { await b.waitFor("!!document.getElementById('installBanner')", 4000, 'natural install banner'); naturalPrompt = true; } catch (err) { naturalPrompt = false; }
+    console.log('INFO 真实浏览器安装提示触发=' + naturalPrompt);
+    if (!naturalPrompt) { await b.eval('(function(){ ' + firePrompt + ' })()'); }
+    await b.waitFor("!!document.getElementById('installBanner')", 3000, 'install banner');
+    includes(await b.text('#installBanner'), '把家账本装到手机');
+    includes(await b.text('#installBanner [data-action="install-app"]'), '安装到手机');
+    await overflowCheck('mobile 390 install banner');
+    await b.screenshot('final-mobile-install-banner.png');
+    await b.click('#installBanner [data-action="dismiss-install"]');
+    await b.waitFor("!document.getElementById('installBanner')", 3000, 'banner dismissed');
+    // 关掉提示条后，系统仍可能再次发出安装事件；从设置页的安装入口也能触发
+    await b.eval('(function(){ ' + firePrompt + ' })()');
+    await go('settings');
+    await b.waitFor("document.querySelector('.install-panel')", 3000, 'install panel');
+    includes(await b.text('.install-panel'), '安装到手机');
+    includes(await b.text('#installPanelText'), '点下面的按钮');
+    await overflowCheck('mobile 390 install settings');
+    await b.screenshot('final-mobile-install-settings.png');
+    await b.click('.install-panel [data-action="install-app"]');
+    await sleep(180);
+    eq(await b.eval("window.__installPromptCalls"), 1);
+    includes(await b.eval("Array.from(document.querySelectorAll('#toastWrap .toast')).map(function(t){return t.textContent;}).join(' | ')"), '按手机提示确认安装');
+    await b.waitFor("document.querySelector('.install-panel')", 3000, 'install panel after prompt');
+    includes(await b.text('#installPanelText'), '浏览器菜单');
+    await b.click('.install-panel [data-action="install-app"]');
+    await sleep(140);
+    includes(await b.eval("Array.from(document.querySelectorAll('#toastWrap .toast')).map(function(t){return t.textContent;}).join(' | ')"), '安装应用');
+    await b.eval("window.dispatchEvent(new Event('appinstalled'))");
+    await sleep(160);
+    includes(await b.eval("Array.from(document.querySelectorAll('#toastWrap .toast')).map(function(t){return t.textContent;}).join(' | ')"), '已经装到手机桌面');
+    await go('home');
   });
 
   console.log('');

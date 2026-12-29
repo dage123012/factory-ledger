@@ -593,6 +593,38 @@ img { max-width: 100%; }
 .demo-banner .btn { min-height: 48px; padding: 0 18px; font-size: .88rem; border-radius: 14px; background: #fffaf2; color: #68431b; border-color: #d9bd8d; box-shadow: none; flex: 0 0 auto; }
 .demo-banner .btn:hover { background: #fff; border-color: #c6a46d; }
 
+/* ---------- 安装到手机 ---------- */
+
+.install-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+  padding: 14px 16px 14px 18px;
+  border-radius: 21px;
+  background: linear-gradient(100deg, #e8f2ec, #f1f7f1);
+  border: 1px solid #c9dfd1;
+  color: #1f4536;
+}
+.install-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-radius: 14px;
+  background: rgba(255, 253, 248, .78);
+  color: var(--primary, #1d5945);
+}
+.install-icon .icon { width: 24px; height: 24px; }
+.install-copy { flex: 1; min-width: 0; }
+.install-copy strong { display: block; font-size: .95rem; font-weight: 750; line-height: 1.45; }
+.install-copy p { margin-top: 1px; font-size: .83rem; line-height: 1.5; color: #48695a; }
+.install-later { margin-top: 3px; padding: 2px 0; border: 0; background: transparent; color: #587568; font: inherit; font-size: .78rem; text-decoration: underline; cursor: pointer; }
+.install-banner .btn { min-height: 48px; padding: 0 18px; font-size: .88rem; border-radius: 14px; flex: 0 0 auto; }
+.install-panel-text { margin: -2px 0 14px; color: var(--ink-muted); font-size: .88rem; line-height: 1.65; }
+.install-app-btn { width: 100%; min-height: 54px; border-radius: 16px; }
+
 /* ---------- 首页布局 ---------- */
 
 .home-grid {
@@ -2361,6 +2393,13 @@ img { max-width: 100%; }
   .demo-copy p { font-size: .8rem; }
   .demo-banner .btn { width: 100%; min-height: 48px; }
 
+  .install-banner { flex-wrap: wrap; gap: 10px 12px; padding: 13px 14px; border-radius: 19px; margin-bottom: 15px; }
+  .install-icon { width: 38px; height: 38px; border-radius: 12px; }
+  .install-copy { flex: 1 1 calc(100% - 56px); }
+  .install-copy strong { font-size: .9rem; }
+  .install-copy p { font-size: .8rem; }
+  .install-banner .btn { width: 100%; min-height: 48px; }
+
   .home-main, .home-side { gap: 15px; }
   .home-side { display: flex; }
   .panel { padding: 20px 17px; border-radius: 23px; }
@@ -2555,7 +2594,7 @@ img { max-width: 100%; }
 }
 
 @media print {
-  body::before, .sidebar, .mobile-top, .bottom-nav, .entry-layer, .confirm-layer, .toast-wrap, .demo-banner { display: none !important; }
+  body::before, .sidebar, .mobile-top, .bottom-nav, .entry-layer, .confirm-layer, .toast-wrap, .demo-banner, .install-banner { display: none !important; }
   .app-main { margin-left: 0; background: #fff; }
   .page { padding: 0; max-width: none; }
   .panel, .stat-card, .note-card { box-shadow: none; break-inside: avoid; }

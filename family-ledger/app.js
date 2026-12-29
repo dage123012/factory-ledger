@@ -7,7 +7,7 @@
    ========================================================== */
 
 const STORAGE_KEY = 'family-ledger-v1';
-const APP_VERSION = '1.1.3';
+const APP_VERSION = '1.1.4';
 const BACKUP_VERSION = 1;
 const DEFAULT_HOUSEHOLD = '我们家的账本';
 const DEFAULT_MEMBERS = ['我', '老伴', '女儿'];
@@ -748,6 +748,8 @@ const ui = {
   updateStatus: 'idle',
   updateMessage: ''
 };
+let deferredInstallPrompt = null;
+let installBannerDismissed = false;
 
 /* ---------- 公用界面组件 ---------- */
 
@@ -955,7 +957,7 @@ function homePageHtml() {
 
   const noteHtml = noteCardHtml(monthRecords, totals, expenseStats);
 
-  return headHtml + demoBannerHtml() +
+  return headHtml + installBannerHtml() + demoBannerHtml() +
     '<div class="home-grid">' +
     '<div class="home-main">' + heroHtml + quickHtml + recentHtml + '</div>' +
     '<aside class="home-side" aria-label="本月小结与分类">' + categoryHtml + noteHtml + '</aside>' +
@@ -1257,6 +1259,98 @@ function categorySettingsHtml() {
     '</div></section>';
 }
 
+function isNativeApp() { return !!window.FamilyLedgerNative; }
+
+function isStandaloneMode() {
+  return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+}
+
+function isPhoneDevice() {
+  const ua = navigator.userAgent || '';
+  if (/android|iphone|ipad|ipod|mobile/i.test(ua)) return true;
+  return !!(navigator.maxTouchPoints > 0 && window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+}
+
+function installGuideText() {
+  if (/iphone|ipad|ipod/i.test(navigator.userAgent || '')) {
+    return '在 Safari 点底部「分享」按钮，再选「添加到主屏幕」，桌面上就会出现家账本图标。';
+  }
+  return '在浏览器菜单（右上角 ⋮ 或 ≡）里点「安装应用」或「添加到主屏幕」，确认后桌面上就会出现家账本图标。';
+}
+
+function canOfferInstall() {
+  return !isNativeApp() && !isStandaloneMode() && isPhoneDevice();
+}
+
+function installBannerHtml() {
+  if (!canOfferInstall() || installBannerDismissed || !deferredInstallPrompt) return '';
+  return '<div class="install-banner" id="installBanner" role="region" aria-label="安装到手机">' +
+    '<span class="install-icon" aria-hidden="true">' + icon('i-download') + '</span>' +
+    '<div class="install-copy"><strong>把家账本装到手机</strong><p>桌面上多一个图标，点开就是独立应用；离线也能记账。</p>' +
+    '<button class="install-later" type="button" data-action="dismiss-install">以后再说</button></div>' +
+    '<button class="btn btn-primary" type="button" data-action="install-app">' + icon('i-check') + '<span>安装到手机</span></button>' +
+    '</div>';
+}
+
+function installPanelHtml() {
+  if (!canOfferInstall()) return '';
+  const hasPrompt = !!deferredInstallPrompt;
+  const message = hasPrompt
+    ? '点下面的按钮，按手机提示确认安装。装好后桌面上有家账本图标，打开是独立窗口，没有浏览器地址栏，离线也能记账。'
+    : installGuideText();
+  return '<section class="panel settings-panel install-panel" aria-label="安装到手机">' +
+    '<div class="panel-head panel-head-with-icon"><span class="panel-icon" aria-hidden="true">' + icon('i-download') + '</span>' +
+    '<div class="panel-head-text"><h2>安装到手机</h2><p class="panel-sub">同一个链接，装到桌面当应用用</p></div></div>' +
+    '<p class="install-panel-text" id="installPanelText">' + esc(message) + '</p>' +
+    '<button class="btn btn-primary install-app-btn" type="button" data-action="install-app">' + icon('i-check') + '<span>安装到手机</span></button>' +
+    '</section>';
+}
+
+function refreshInstallUi() {
+  if (ui.route !== 'home' && ui.route !== 'settings') return;
+  const active = document.activeElement;
+  if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+  if (document.querySelector('.modal-layer:not([hidden])')) return;
+  render({ scroll: false });
+}
+
+async function installApp() {
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    try {
+      promptEvent.prompt();
+      let choice = null;
+      try { choice = await promptEvent.userChoice; } catch (err) { choice = null; }
+      if (choice && choice.outcome === 'accepted') {
+        showToast('按手机提示确认安装后，桌面上就有家账本图标了。', { duration: 5200 });
+      } else if (choice) {
+        showToast('没有安装也没关系；想装时在「设置 → 安装到手机」里再点一次。', { tone: 'warn' });
+      }
+      refreshInstallUi();
+    } catch (err) {
+      showToast(installGuideText(), { tone: 'warn', duration: 6500 });
+      refreshInstallUi();
+    }
+    return;
+  }
+  showToast(installGuideText(), { duration: 6500 });
+}
+
+function setupInstallPrompt() {
+  if (isNativeApp()) return;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    refreshInstallUi();
+  });
+  window.addEventListener('appinstalled', function () {
+    deferredInstallPrompt = null;
+    showToast('家账本已经装到手机桌面，可以从图标打开了。', { duration: 4500 });
+    refreshInstallUi();
+  });
+}
+
 function updateStatusText() {
   if (ui.updateStatus === 'idle' && !ui.updateMessage) {
     if (location.protocol !== 'http:' && location.protocol !== 'https:') {
@@ -1372,7 +1466,7 @@ function settingsPageHtml() {
   return headHtml +
     '<div class="settings-grid">' +
     '<div class="settings-col">' + householdPanel + fontPanel + quickPickerHtml() + categorySettingsHtml() + '</div>' +
-    '<div class="settings-col">' + versionPanelHtml() + privacyPanel + backupPanel + dataPanel + '</div>' +
+    '<div class="settings-col">' + installPanelHtml() + versionPanelHtml() + privacyPanel + backupPanel + dataPanel + '</div>' +
     '</div>';
 }
 
@@ -2704,6 +2798,8 @@ function bindEvents() {
     if (action === 'toggle-quick') { toggleQuickCategory(el.dataset.id || el.dataset.value); return; }
     if (action === 'archive-category') { archiveCategoryRequest(el.dataset.id); return; }
     if (action === 'check-update') { checkForUpdates(); return; }
+    if (action === 'install-app') { installApp(); return; }
+    if (action === 'dismiss-install') { installBannerDismissed = true; refreshInstallUi(); return; }
     if (action === 'load-demo') { loadDemoRequest(); return; }
     if (action === 'clear-all') { clearAllRequest(); return; }
   });
@@ -2922,6 +3018,7 @@ function init() {
     showToast('这台设备暂时不能保存账目：可能是存储空间满了，或浏览器禁用了本地存储。现在记的账在关闭页面后会丢失。', { tone: 'warn', duration: 6500 });
   }
   ensureManifestLink();
+  setupInstallPrompt();
   registerServiceWorker();
   showUpdateResultToast();
 }
