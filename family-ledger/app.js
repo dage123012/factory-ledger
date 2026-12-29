@@ -7,7 +7,7 @@
    ========================================================== */
 
 const STORAGE_KEY = 'family-ledger-v1';
-const APP_VERSION = '1.1.2';
+const APP_VERSION = '1.1.3';
 const BACKUP_VERSION = 1;
 const DEFAULT_HOUSEHOLD = '我们家的账本';
 const DEFAULT_MEMBERS = ['我', '老伴', '女儿'];

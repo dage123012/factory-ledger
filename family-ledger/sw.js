@@ -1,11 +1,11 @@
 /* 家账本 · 离线缓存 Service Worker */
-const CACHE_NAME = 'family-ledger-v4';
+const CACHE_NAME = 'family-ledger-v5';
 const CACHE_PREFIX = 'family-ledger-';
 const PRECACHE = [
   './',
   './index.html',
-  './styles.css?v=1.1.2',
-  './app.js?v=1.1.2',
+  './styles.css?v=1.1.3',
+  './app.js?v=1.1.3',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/family-ledger.ico',
@@ -43,8 +43,24 @@ self.addEventListener('fetch', function (event) {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  /* 版本文件必须走网络，不能被离线缓存挡住，否则无法检查更新 */
+  /* 版本文件必须走网络：不能被离线缓存挡住，否则无法检查更新 */
   if (url.pathname.slice(-13) === '/version.json') return;
+
+  /* manifest 走网络优先：线上总是拿最新版（已安装应用才能及时拿到方向等设置变更），断网时才用缓存兜底 */
+  if (url.pathname.slice(-21) === '/manifest.webmanifest') {
+    event.respondWith(
+      fetch(request, { cache: 'no-store' })
+        .then(function (response) {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then(function (cache) { cache.put('./manifest.webmanifest', copy); });
+          }
+          return response;
+        })
+        .catch(function () { return caches.match('./manifest.webmanifest'); })
+    );
+    return;
+  }
 
   if (request.mode === 'navigate') {
     event.respondWith(

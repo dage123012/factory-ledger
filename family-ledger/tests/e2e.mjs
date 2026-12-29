@@ -593,7 +593,7 @@ try {
   await step('设置：大字切换立即生效并保存', async () => {
     await go('settings');
     await b.waitFor("document.querySelector('#householdForm')", 3000, 'settings');
-    eq(await b.text('#currentVersionText'), 'v1.1.2');
+    eq(await b.text('#currentVersionText'), 'v1.1.3');
     eq(await b.text('#checkUpdateBtnText'), '检查更新');
     includes(await b.text('#updateStatus'), '检查更新');
     eq(await b.eval("document.documentElement.dataset.font"), 'large');
@@ -950,8 +950,8 @@ try {
     }
     eq(await b.eval("!!navigator.serviceWorker.controller"), true);
     const cacheNames = await b.eval("caches.keys()", true);
-    ok(cacheNames.indexOf('family-ledger-v4') >= 0, 'cache family-ledger-v4 exists');
-    ok(cacheNames.every(function (k) { return k.indexOf('family-ledger-') !== 0 || k === 'family-ledger-v4'; }), 'no stale family-ledger caches');
+    ok(cacheNames.indexOf('family-ledger-v5') >= 0, 'cache family-ledger-v5 exists');
+    ok(cacheNames.every(function (k) { return k.indexOf('family-ledger-') !== 0 || k === 'family-ledger-v5'; }), 'no stale family-ledger caches');
     await b.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
     await b.goto(base + 'index.html?offline=1');
     await b.waitFor("document.querySelector('.hero-amount')", 7000, 'offline render');
@@ -1052,10 +1052,13 @@ try {
     await overflowCheck('mobile 390 real home');
   });
 
-  await step('方向跟随手机系统：不锁方向，横屏也能正常使用', async () => {
-    const orientation = await b.eval("fetch('manifest.webmanifest').then(function(r){return r.json();}).then(function(m){return m.orientation;})", true);
-    eq(orientation, 'any');
+  await step('方向跟随手机系统：清单不指定方向，横屏也能正常使用', async () => {
+    const manifestInfo = await b.eval("fetch('manifest.webmanifest').then(function(r){return r.json();}).then(function(m){return JSON.stringify({hasOrientation:Object.prototype.hasOwnProperty.call(m,'orientation'), display:m.display});})", true);
+    eq(JSON.parse(manifestInfo).hasOrientation, false);
+    eq(JSON.parse(manifestInfo).display, 'standalone');
     eq(await b.eval("!!document.getElementById('rotateOverlay')"), false);
+    eq(await b.eval("!!document.querySelector('meta[name=screen-orientation]')"), false);
+    eq(await b.eval("typeof lockPortraitIfSupported"), 'undefined');
     await b.setViewport(844, 390, true, 2);
     await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await b.send('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' });

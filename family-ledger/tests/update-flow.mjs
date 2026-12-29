@@ -17,23 +17,23 @@ try {
   await b.waitFor("document.querySelector('.hero-amount')", 8000, 'home');
   await b.eval("navigator.serviceWorker.ready.then(function(){ return true; })", true);
   await b.waitFor("!!navigator.serviceWorker.controller", 6000, 'sw controller');
-  check((await b.eval("APP_VERSION")) === '1.1.2', '当前为 v1.1.2');
+  check((await b.eval("APP_VERSION")) === '1.1.3', '当前为 v1.1.3');
 
   await b.goHash('#/settings');
   await b.waitFor("document.querySelector('#checkUpdateBtn')", 4000, 'settings');
-  check((await b.text('#currentVersionText')) === 'v1.1.2', '设置页显示当前版本 v1.1.2');
+  check((await b.text('#currentVersionText')) === 'v1.1.3', '设置页显示当前版本 v1.1.3');
   check((await b.text('#checkUpdateBtnText')) === '检查更新', '存在检查更新按钮');
 
   await b.click('[data-action="check-update"]');
   await b.waitFor("document.getElementById('updateStatus').textContent.indexOf('已经是最新版本') >= 0", 7000, 'latest message');
-  check((await b.text('#updateStatus')).indexOf('v1.1.2') >= 0, '线上同版本时提示已是最新');
+  check((await b.text('#updateStatus')).indexOf('v1.1.3') >= 0, '线上同版本时提示已是最新');
   check((await b.eval("document.getElementById('checkUpdateBtn').disabled")) === false, '检查完成后按钮恢复可点');
   check((await b.eval('location.search')).indexOf('updated=') < 0, '无更新时不会刷新页面');
 
   // 模拟线上发布 v1.2.0：版本号 + 应用版本一起前进
-  if (appOrig.indexOf("const APP_VERSION = '1.1.2';") < 0) throw new Error('APP_VERSION anchor not found');
+  if (appOrig.indexOf("const APP_VERSION = '1.1.3';") < 0) throw new Error('APP_VERSION anchor not found');
   fs.writeFileSync(verPath, JSON.stringify({ version: '1.2.0', releasedAt: '2026-12-30' }, null, 2) + '\n', 'utf8');
-  fs.writeFileSync(appPath, appOrig.replace("const APP_VERSION = '1.1.2';", "const APP_VERSION = '1.2.0';"), 'utf8');
+  fs.writeFileSync(appPath, appOrig.replace("const APP_VERSION = '1.1.3';", "const APP_VERSION = '1.2.0';"), 'utf8');
 
   await b.click('[data-action="check-update"]');
   await b.waitFor("APP_VERSION === '1.2.0' && document.querySelector('#currentVersionText') && document.querySelector('#currentVersionText').textContent === 'v1.2.0'", 15000, 'updated page');
