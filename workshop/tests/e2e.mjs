@@ -188,6 +188,9 @@ try {
   await waitFor(`!document.querySelector('#home').hidden && document.querySelectorAll('.staff-card').length === 6`, '换人回到首页');
   assert((await evaluate(`document.querySelector('.staff-card[data-id="w6"]').innerText`)).includes('36 件'), '首页应只显示今日完成件数（16 + 15 + 5 = 36）');
   step('无登录员工首页与自助记工');
+  await click('.home-update[data-action="check-update"]');
+  await waitFor(`document.querySelector('#toast').innerText.includes('已经是最新版本')`, '首页检查更新提示');
+  step('首页右上角可检查更新');
 
   // 2. 首次设置管理员
   await click('[data-action="open-admin"]');
@@ -214,9 +217,8 @@ try {
   step('首次设置管理员并进入示例车间');
   await shot('01-entry-1180x820');
   assert((await evaluate(`document.querySelector('.side-btn[data-tab="data"] span').textContent`)) === '设置', '导航里的「数据」应改为「设置」');
-  await click('.side-update[data-action="check-update"]');
-  await waitFor(`document.querySelector('#toast').innerText.includes('已经是最新版本')`, '检查更新提示');
-  step('导航改为设置，左下角可检查更新');
+  assert(await evaluate(`!document.querySelector('.side-update')`), '管理页左下角不应再有检查更新按钮');
+  step('管理导航「数据」已改为「设置」');
 
   // 2. 记工：多选、工钱预览、追加确认、撤销
   const beforeCount = await evaluate(`JSON.parse(localStorage.getItem('cj-workshop-data-v1')).records.length`);

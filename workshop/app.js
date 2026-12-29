@@ -5,7 +5,7 @@
   var DATA_KEY = 'cj-workshop-data-v1';
   var AUTH_KEY = 'cj-workshop-auth-v1';
   var TAB_NAMES = { entry: '记工', summary: '汇总', workers: '员工', rates: '工序工价', data: '设置' };
-  var APP_VERSION = '1.0.0';
+  var APP_VERSION = '1.0.1';
   var UPDATE_CACHE_PREFIX = 'changji-workshop-';
 
   var state = {
@@ -286,7 +286,10 @@
   function homeTopHtml() {
     return '<header class="home-top">' +
       '<div class="home-brand"><img src="assets/logo-256.png" alt=""><div><b>厂记 · 车间记工</b><small>' + esc(state.data.workshop || '车间记工') + '</small></div></div>' +
-      '<button type="button" class="home-admin" data-action="open-admin">' + ic('lock') + '<span>管理员入口</span></button>' +
+      '<div class="home-actions">' +
+        '<button type="button" class="home-update" data-action="check-update">' + ic('refresh') + '<span>检查更新</span></button>' +
+        '<button type="button" class="home-admin" data-action="open-admin">' + ic('lock') + '<span>管理员入口</span></button>' +
+      '</div>' +
       '</header>';
   }
   function renderHome() {

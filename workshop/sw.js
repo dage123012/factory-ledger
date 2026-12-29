@@ -1,4 +1,4 @@
-const CACHE = 'changji-workshop-v2';
+const CACHE = 'changji-workshop-v3';
 const ASSETS = [
   './', './index.html', './tokens.css', './app.css', './core.js', './app.js', './xlsx-lite.js',
   './manifest.webmanifest', './version.json', './assets/logo-256.png', './assets/logo-512.png', './assets/icon-180.png', './assets/icon-192.png'

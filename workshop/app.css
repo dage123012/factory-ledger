@@ -214,12 +214,6 @@ img { max-width: 100%; display: block; }
   .side-lock { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; margin-top: 2px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .11); border-radius: 10px; background: rgba(255, 255, 255, .045); color: #d9e8f0; font-size: 11.5px; transition: background .18s ease, border-color .18s ease, color .18s ease; }
   .side-lock:hover { background: rgba(255, 255, 255, .1); border-color: rgba(242, 199, 125, .3); color: #fff; }
   .side-lock .ic { width: 15px; height: 15px; color: #f2c777; }
-  .side-update { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; margin-top: 0; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .11); border-radius: 10px; background: rgba(255, 255, 255, .045); color: #d9e8f0; font-size: 11.5px; transition: background .18s ease, border-color .18s ease, color .18s ease; }
-  .side-update:hover { background: rgba(255, 255, 255, .1); border-color: rgba(242, 199, 125, .3); color: #fff; }
-  .side-update .ic { width: 15px; height: 15px; color: #f2c777; }
-  .side-update:disabled { opacity: .65; cursor: wait; }
-  .side-update.is-busy .ic { animation: workshop-spin .8s linear infinite; }
-  @keyframes workshop-spin { to { transform: rotate(360deg); } }
   .side-note { display: flex; align-items: center; gap: 6px; padding: 2px 3px 0; color: #8ca8b9; font-size: 9.5px; }
   .side-note::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #6ed1a1; box-shadow: 0 0 0 3px rgba(110, 209, 161, .12); }
   .mobile-top, .mtab { display: none; }
@@ -527,6 +521,13 @@ img { max-width: 100%; display: block; }
 .home-brand img { width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid rgba(247, 220, 158, .62); box-shadow: 0 5px 14px rgba(0,0,0,.24); flex: none; }
 .home-brand b { display: block; font-size: 18px; font-weight: 700; letter-spacing: .035em; line-height: 1.2; white-space: nowrap; }
 .home-brand small { display: block; margin-top: 3px; color: #a9c4cf; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
+.home-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; }
+.home-update { display: inline-flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 13px; border: 1px solid rgba(255,255,255,.16); border-radius: 12px; background: rgba(255,255,255,.06); color: #eef6fa; font-size: 13px; font-weight: 500; white-space: nowrap; transition: background .16s ease, border-color .16s ease, color .16s ease; }
+.home-update:hover { background: rgba(255,255,255,.13); border-color: rgba(242,199,125,.35); color: #fff; }
+.home-update .ic { width: 15px; height: 15px; color: #f2c777; }
+.home-update:disabled { opacity: .65; cursor: wait; }
+.home-update.is-busy .ic { animation: workshop-spin .8s linear infinite; }
+@keyframes workshop-spin { to { transform: rotate(360deg); } }
 .home-admin { display: inline-flex; align-items: center; gap: 7px; min-height: 46px; padding: 0 14px; border: 1px solid rgba(255,255,255,.2); border-radius: 12px; background: rgba(255,255,255,.09); color: #fff8e9; font-size: 14px; font-weight: 600; white-space: nowrap; transition: background .16s ease, border-color .16s ease; }
 .home-admin:hover { background: rgba(255,255,255,.16); border-color: rgba(242,199,125,.42); }
 .home-admin .ic { width: 16px; height: 16px; color: #f2c777; }
@@ -618,9 +619,15 @@ img { max-width: 100%; display: block; }
 .staff-breakdown { padding: 0; }
 .log-source { display: inline-flex; align-items: center; align-self: center; min-height: 20px; padding: 0 7px; border-radius: 999px; background: var(--gold-soft); color: var(--gold); font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap; }
 @media (max-width: 760px) {
-  .home-top { padding: 13px 16px; }
-  .home-brand b { font-size: 17px; }
-  .home-admin { min-height: 44px; padding: 0 11px; font-size: 12px; }
+  .home-top { padding: 12px 14px; gap: 8px; flex-wrap: wrap; }
+  .home-brand { gap: 8px; }
+  .home-brand img { width: 38px; height: 38px; border-radius: 11px; }
+  .home-brand b { font-size: 15px; letter-spacing: .01em; }
+  .home-brand small { font-size: 10px; max-width: 120px; }
+  .home-actions { gap: 5px; margin-left: auto; }
+  .home-admin { min-height: 44px; padding: 0 9px; font-size: 12px; gap: 4px; }
+  .home-update { min-height: 44px; padding: 0 9px; font-size: 12px; gap: 4px; }
+  .home-admin .ic, .home-update .ic { width: 14px; height: 14px; }
   .home-main { padding: 18px 16px 34px; }
   .home-head { align-items: flex-start; gap: 10px; margin-bottom: 14px; }
   .home-head p { font-size: 14px; }
