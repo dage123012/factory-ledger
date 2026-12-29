@@ -23,7 +23,7 @@ try {
   check((await b.eval('store.records.length')) === 1, '刷新后账目还在');
   await b.eval("location.hash = '#/settings'"); await sleep(300);
   await b.waitFor("document.querySelector('#checkUpdateBtn')", 3000, 'settings');
-  check((await b.text('#currentVersionText')) === 'v1.1.1', '设置页显示当前版本');
+  check((await b.text('#currentVersionText')) === 'v1.1.2', '设置页显示当前版本');
   await b.click('[data-action="check-update"]'); await sleep(150);
   check((await b.text('#updateStatus')).indexOf('本地文件') >= 0, '本地文件打开时说明不能在线自动更新');
   const errs = b.errors.filter(function (e) { return !/favicon/.test(e); });

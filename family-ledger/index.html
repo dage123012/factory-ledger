@@ -12,8 +12,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="alternate icon" href="icons/family-ledger.ico" sizes="any">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <meta name="screen-orientation" content="portrait">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=1.1.2">
 </head>
 <body>
   <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -179,23 +178,6 @@
     </a>
   </nav>
 
-  <!-- 手机横屏时的竖屏提示（仅触屏手机、横屏且高度较小时显示） -->
-  <div class="rotate-overlay" id="rotateOverlay" role="status" aria-live="polite">
-    <div class="rotate-card">
-      <svg class="rotate-art" viewBox="0 0 160 140" aria-hidden="true">
-        <circle cx="80" cy="72" r="54" fill="#e4efe9"/>
-        <rect x="59" y="26" width="42" height="80" rx="10" fill="#fffdf9" stroke="#1d5945" stroke-width="4"/>
-        <rect x="73" y="95" width="14" height="4" rx="2" fill="#1d5945"/>
-        <path d="M30 75a50 50 0 0 1 16-37" fill="none" stroke="#be542e" stroke-width="5" stroke-linecap="round"/>
-        <path d="M37 39h10v10" fill="none" stroke="#be542e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M130 67a50 50 0 0 1-16 37" fill="none" stroke="#be542e" stroke-width="5" stroke-linecap="round"/>
-        <path d="M123 103h-10V93" fill="none" stroke="#be542e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <strong>请把手机竖过来</strong>
-      <p>家账本为长辈设计了竖屏大字，竖着拿更好看、更好按。</p>
-    </div>
-  </div>
-
   <!-- 记一笔 / 修改账目 -->
   <div class="modal-layer entry-layer" id="entryLayer" hidden>
     <div class="modal-backdrop" data-close-entry></div>
@@ -308,6 +290,6 @@
   <div class="toast-wrap" id="toastWrap" aria-live="polite" aria-atomic="true"></div>
   <input type="file" id="importFile" accept="application/json,.json" hidden>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=1.1.2"></script>
 </body>
 </html>

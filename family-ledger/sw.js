@@ -1,11 +1,11 @@
 /* 家账本 · 离线缓存 Service Worker */
-const CACHE_NAME = 'family-ledger-v3';
+const CACHE_NAME = 'family-ledger-v4';
 const CACHE_PREFIX = 'family-ledger-';
 const PRECACHE = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
+  './styles.css?v=1.1.2',
+  './app.js?v=1.1.2',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/family-ledger.ico',
