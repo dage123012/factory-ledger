@@ -1,0 +1,50 @@
+/* 厂记 · 车间记工 —— 沿用厂记的色彩、字号与圆角 */
+:root {
+  color-scheme: light;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", system-ui, sans-serif;
+  --font-num: "Bahnschrift", "DIN Alternate", "SF Pro Display", "Segoe UI", "PingFang SC", sans-serif;
+
+  --bg: #eaf2ee;
+  --bg-deep: #e2ece6;
+  --surface: #fcfefc;
+  --surface-2: #f3f8f5;
+  --surface-3: #e7f0eb;
+  --ink: #182522;
+  --ink-2: #33433f;
+  --muted: #5c6b66;
+  --muted-2: #6c7974;
+  --line: #d8e4dd;
+  --line-strong: #c3d4ca;
+
+  --green: #14324a;
+  --green-2: #1d4562;
+  --green-soft: #e9f1f6;
+  --primary: #0b5f9e;
+  --primary-soft: #e7f1f9;
+  --sky: #2f6f9f;
+  --sky-soft: #e9f3fb;
+  --mint: #247a58;
+  --mint-soft: #e8f7ef;
+  --profit: #157a55;
+  --gold: #7c4e0f;
+  --gold-line: #d8b36c;
+  --gold-soft: #fbf2df;
+  --red: #b42318;
+  --red-soft: #fef0ef;
+  --blue: #1d6388;
+  --blue-soft: #e9f2f7;
+
+  --nav-ink: #a9c0cf;
+  --nav-ink-2: #7693a5;
+  --nav-line: rgba(255, 255, 255, 0.09);
+  --nav-gold: #f2c777;
+
+  --radius: 15px;
+  --radius-sm: 10px;
+  --radius-lg: 20px;
+  --shadow: 0 1px 2px rgba(20, 40, 34, 0.03), 0 8px 24px rgba(20, 40, 34, 0.05);
+  --shadow-float: 0 14px 36px rgba(12, 35, 34, 0.14);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}

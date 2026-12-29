@@ -31,6 +31,9 @@ jobs:
           cp icon.svg icon-180.png icon-512.png icons.svg _site/
           cp samples/*.xlsx _site/samples/
           cp update/version.json update/app-update.zip _site/update/
+          mkdir -p _site/workshop/assets
+          cp workshop/index.html workshop/tokens.css workshop/app.css workshop/core.js workshop/app.js workshop/xlsx-lite.js workshop/manifest.webmanifest workshop/sw.js workshop/version.json _site/workshop/
+          cp workshop/assets/logo-256.png workshop/assets/logo-512.png workshop/assets/icon-180.png workshop/assets/icon-192.png _site/workshop/assets/
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
